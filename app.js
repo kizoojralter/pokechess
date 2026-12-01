@@ -333,7 +333,22 @@ function inspection(){
 function selectInspect(piece,paint=true){
   if(!piece||!byId.has(piece.id))return;
   inspected={...piece,items:[...(piece.items||[])]};
-  if(paint&&$('#inspect-panel'))$('#inspect-panel').innerHTML=inspection();
+  if(paint&&$('#inspect-panel')){$('#inspect-panel').innerHTML=inspection();placeInspect()}
+}
+// Portrait phones: the info card floats inside the battlefield — on the enemy half when an own/bench/shop
+// piece was tapped, on the bottom when something in the upper half was tapped — so the top bar stays visible.
+let lastTapY=null;
+document.addEventListener('pointerdown',e=>{if(!e.target.closest?.('.right-rail'))lastTapY=e.clientY},true);
+function placeInspect(){
+  if(!document.documentElement.classList.contains('m-port'))return;
+  requestAnimationFrame(()=>{
+    const panel=$('#inspect-panel'),rail=panel?.closest('.right-rail'),cam=$('#arena-shell')||$('#arena-camera');
+    if(!rail||!cam||!panel.innerHTML.trim())return;
+    const r=cam.getBoundingClientRect(),max=Math.max(140,r.height-8);
+    rail.style.setProperty('--ins-max',max+'px');
+    const h=Math.min(rail.offsetHeight,max),upper=lastTapY!=null&&lastTapY>=r.top&&lastTapY<r.top+r.height*.5;
+    rail.style.setProperty('--ins-top',Math.max(4,upper?r.bottom-h-4:r.top+4)+'px');
+  });
 }
 const fieldGridMarkup=arenaGrid();
 const pendingOrbs=new Set();
@@ -672,6 +687,7 @@ function render(){
   if(arena)patchGame(game());else app.innerHTML=state.phase==='lobby'?waitRoom():result();
   if(previousScroll&&$('.syn-list'))$('.syn-list').scrollTop=previousScroll;
   syncChoiceSheet();
+  placeInspect();
   if(flash&&flash.until>Date.now()){
     const el=$(flash.selector);if(el)el.classList.add('success-flash');
   }
