@@ -593,7 +593,7 @@ const AP_ITEMS = ['박식안경','속임수주사위','구애안경','초점렌�
 const AD_ITEMS = ['힘의머리띠','펀치글러브','예리한손톱','구애머리띠','생명의구슬','조개껍질방울','달인의띠','충전지','선제공격손톱','예리한이빨','화염구슬'];
 const roleOf = id => { const r = byId.get(id).role; return /탱커/.test(r) ? 'tank' : /특수공격/.test(r) ? 'ap' : 'ad'; };
 // AI version of the player being planned for (1 legacy, 2 first rework, 3 current). Set at the top of aiPrep.
-let CUR_V = 4, CUR_STAGE = 1;
+let CUR_V = 5, CUR_STAGE = 1, CUR_GOAL = [];
 // Tuned in mixed-lobby tests: level one step faster from stage 3, and roll to 20g at 3-2+ on level 7 when at 40 HP or less.
 const aiKnobs = () => ({...(CUR_V >= 4 ? {roll7:40} : CUR_V >= 3 ? {lvUp:1, roll7:40} : {}), ...(globalThis.__AIK?.[CUR_V] || {})});
 const power = u => CUR_V >= 3
@@ -610,6 +610,27 @@ function traitScore(list, training){
     score += level * 3 + (next ? (n - prev) / (next - prev) * 1.8 : 0);
   }
   return score;
+}
+// v5 planning score: a unique 1-unit trait (legendary signature) is already part of that unit's power,
+// so it adds almost nothing on its own; partial progress only counts for traits that are on or planned.
+// This stops "one lonely legendary for its own trait" boards and favours building real synergies.
+function aiTraitScore(list, training, goal = CUR_GOAL){
+  if(CUR_V < 5) return traitScore(list, training);
+  const counts = getTraitCounts(list, training);
+  let score = 0;
+  for(const [name, n] of Object.entries(counts)){
+    const th = traitTable.get(name) || [];
+    const level = th.filter(x => x <= n).length;
+    if(th.length === 1 && th[0] === 1){ score += level * .4; continue; }
+    const prev = th[level - 1] || 0, next = th[level];
+    score += level * 3 + (next ? (n - prev) / (next - prev) * (level > 0 || goal.includes(name) ? 1.8 : .5) : 0);
+  }
+  return score;
+}
+// v5: does this unit share a real (non-unique) synergy that is active in the lineup or planned?
+function connected(list, u, goal = CUR_GOAL, training){
+  const counts = getTraitCounts(list, training);
+  return unitOf(u).traits.some(t => { const th = traitTable.get(t) || []; if(th.length === 1 && th[0] === 1) return false; return goal.includes(t) || (counts[t] || 0) >= th[0]; });
 }
 // v4: standard TFT curve (4 @2-1, 5 @2-5, 6 @3-2, 7 @4-1, 8 @4-2, 9 @5-5).
 // Win streak → level a round early to keep it; lose streak with healthy HP → hold
@@ -742,10 +763,13 @@ function offerScore(room, p, id){
   const main = p.goal?.length ? p.goal : mainTraits(p);
   for(const t of look.traits) if(t === main[0]) v += 5.5; else if(main.includes(t)) v += 3;
   // New trait contributors that raise an activation on the current board.
-  const before = traitScore(p.board, p.training), after = traitScore([...p.board.filter(Boolean), {...piece(id), ...(form ? {form} : {})}], p.training);
+  const newcomer = {...piece(id), ...(form ? {form} : {})};
+  const before = aiTraitScore(p.board, p.training), after = aiTraitScore([...p.board.filter(Boolean), newcomer], p.training);
   v += Math.max(0, after - before) * 1.2;
+  // v5: a high-cost unit that links into nothing we play is a lonely 1★ — only worth it as a pair/2★ project.
+  const linked = CUR_V < 5 || same.length || connected([...p.board.filter(Boolean), newcomer], newcomer);
   if(p.plan === 'reroll' && data.cost <= 2 && !p.rerollDone) v += 2.5;
-  v += data.cost * (p.level >= 7 ? 1.2 : p.level >= 5 ? .6 : .2);
+  v += data.cost * (p.level >= 7 ? 1.2 : p.level >= 5 ? .6 : .2) * (linked ? 1 : .35);
   if(data.cost > p.level - 2 && p.level < 7) v -= 2;
   if(CUR_V >= 4){
     const st = CUR_STAGE;
@@ -761,7 +785,8 @@ function offerScore(room, p, id){
     // Supporting traits: weight reaching the next breakpoint more once the core is set.
     if(st >= 3) v += Math.max(0, after - before) * .8;
   }
-  if(CUR_V >= 4 && !same.length){
+  if(CUR_V >= 5 && same.length && data.cost >= 4 && !twos && linked && p.level >= 7) v += 3;   // 4/5-cost pair inside the comp → aim for its 2★
+  if(CUR_V >= 4 && !same.length && linked){
     // A stronger body than the weakest one on board is an upgrade even outside the planned traits
     // (late game "play the strongest units": 4/5-cost 1★ ≈ 2-cost 2★, with 2★ upside).
     const mine = p.board.filter(Boolean).map(u => power(u)).sort((a, b) => a - b);
@@ -774,7 +799,7 @@ function offerScore(room, p, id){
 }
 function aiPrep(room, p){
   const v2 = p.aiV !== 1;
-  CUR_V = p.aiV ?? 4; CUR_STAGE = room.stageInfo.stage;
+  CUR_V = p.aiV ?? 5; CUR_STAGE = room.stageInfo.stage; CUR_GOAL = p.goal || [];
   try{
     if(!p.plan) p.plan = pick(['standard', 'standard', 'fast8', 'reroll']);
     const s = room.stageInfo;
@@ -959,7 +984,10 @@ function aiBoard(room, p){
   const goal = p.goal || [];
   const goalBonus = list => { const c = getTraitCounts(list, p.training); return (c[goal[0]] || 0) * 2.4 + (c[goal[1]] || 0) * 1.2; };
   const tw = CUR_V >= 3 ? 1.3 : 2.2, gw = CUR_V >= 3 ? .5 : 1;
-  const value = list => list.reduce((n, u) => n + power(u), 0) + traitScore(list, p.training) * tw + goalBonus(list) * gw + (CUR_V >= 4 && p.lateCarry && list.some(u => u.id === p.lateCarry) ? 1.5 : 0);
+  // v5: an itemless 1★ 4/5-cost that links into no active or planned synergy is worth less than its raw duel power —
+  // it is a stopgap body, so a 2★ piece that completes a trait wins the slot.
+  const body = (u, list) => CUR_V >= 5 && u.star === 1 && !u.items.length && byId.get(u.id).cost >= 4 && !connected(list, u, goal, p.training) ? power(u) * .7 : power(u);
+  const value = list => list.reduce((n, u) => n + body(u, list), 0) + aiTraitScore(list, p.training, goal) * tw + goalBonus(list) * gw + (CUR_V >= 4 && p.lateCarry && list.some(u => u.id === p.lateCarry) ? 1.5 : 0);
   let chosen = [];
   for(const u of all.slice().sort((a, b) => power(b) - power(a))){
     if(chosen.length >= p.level) break;
@@ -971,6 +999,7 @@ function aiBoard(room, p){
     let improved = false;
     for(const out of chosen.slice()) for(const inn of all){
       if(chosen.includes(inn)) continue;
+      if(CUR_V >= 5 && chosen.some(c => c !== out && c.id === inn.id)) continue;   // duplicates add no trait count
       const trial = chosen.map(c => c === out ? inn : c);
       if(value(trial) > value(chosen) + .01){ chosen = trial; improved = true; break; }
     }
