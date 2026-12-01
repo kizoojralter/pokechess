@@ -149,3 +149,16 @@ function mount(){
   dlg.querySelector('[data-clear]').onclick = async () => { try{ await writeAll([], true); }catch{} paint('지웠습니다. 다시 불러옵니다…'); setTimeout(() => location.reload(), 400); };
 }
 if(typeof document === 'undefined'){} else if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
+
+// Self-hosted copy (e.g. GitHub Pages) with ./assets.zip beside the page: every visitor's browser
+// unpacks it automatically, so the site owner can upload one zip instead of hundreds of images.
+if(!urls.size && !hosted && typeof document !== 'undefined' && !/claudeusercontent|claude\.ai/.test(location.hostname)){
+  try{
+    const r = await fetch('./assets.zip', {cache:'no-cache'});
+    if(r.ok && /zip|octet-stream/.test(r.headers.get('content-type') || '')){
+      for(const [key, blob] of await unzip(await r.blob())) urls.set(key, URL.createObjectURL(blob));
+      const art = urls.get('assets/sinnoh-arena.png');
+      if(art) document.documentElement.style.setProperty('--arena-art', 'url("' + art + '")');
+    }
+  }catch{}
+}
