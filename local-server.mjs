@@ -589,8 +589,8 @@ function act(room, p, d){
 // usual auto-chess fundamentals: interest breakpoints, level timing, rolling for
 // upgrades, building toward two main traits, role-appropriate items.
 const TANK_ITEMS = ['기합의띠','방진고글','빛이끼','울퉁불퉁멧','약점보험','돌격조끼','검은우산','큰뿌리','검은오물','풍선','클리어참','반짝가루'];
-const AP_ITEMS = ['박식안경','속임수주사위','구애안경','초점렌즈','생명의구슬','파워풀허브','구근','왕의징표석','심해의비늘','은밀망토'];
-const AD_ITEMS = ['힘의머리띠','펀치글러브','예리한손톱','구애머리띠','생명의구슬','조개껍질방울','달인의띠','충전지','선제공격손톱','예리한이빨','화염구슬'];
+const AP_ITEMS = ['박식안경','속임수주사위','구애안경','초점렌즈','생명의구슬','파워풀허브','구근','왕의징표석','심해의비늘','은밀망토','구애스카프','허탕보험'];
+const AD_ITEMS = ['힘의머리띠','펀치글러브','예리한손톱','구애머리띠','생명의구슬','조개껍질방울','달인의띠','충전지','선제공격손톱','예리한이빨','화염구슬','통굽부츠','주눅구슬','허탕보험'];
 const roleOf = id => { const r = byId.get(id).role; return /탱커/.test(r) ? 'tank' : /특수공격/.test(r) ? 'ap' : 'ad'; };
 // AI version of the player being planned for (1 legacy, 2 first rework, 3 current). Set at the top of aiPrep.
 let CUR_V = 5, CUR_STAGE = 1, CUR_GOAL = [];
@@ -926,7 +926,7 @@ function carriers(p){
   if(p.aiV !== 1 && p.seat != null){
     // Sticky carry: items stay on one damage dealer instead of being spread over whoever is strongest this round.
     const dps = board.filter(u => roleOf(unitId(u)) !== 'tank').sort((a, b) => (b.uid === p.carryLocked) - (a.uid === p.carryLocked) || carryScore(p, b) - carryScore(p, a));
-    const tanks = board.filter(u => roleOf(unitId(u)) === 'tank').sort((a, b) => carryScore(p, b) - carryScore(p, a) + (b.uid === p.tankUid ? 8 : 0) - (a.uid === p.tankUid ? 8 : 0));
+    const tanks = board.filter(u => roleOf(unitId(u)) === 'tank').sort((a, b) => carryScore(p, b) - carryScore(p, a) + (b.uid === p.tankUid ? (CUR_V >= 5 ? 1.5 : 8) : 0) - (a.uid === p.tankUid ? (CUR_V >= 5 ? 1.5 : 8) : 0));
     if(dps[0]) p.carryUid = dps[0].uid; if(tanks[0]) p.tankUid = tanks[0].uid;
     return {carry:dps[0], second:dps[1], tank:tanks[0]};
   }
@@ -938,6 +938,7 @@ const wantList = u => !u ? [] : roleOf(unitId(u)) === 'tank' ? TANK_ITEMS : role
 // Magnets pull items off benched or demoted holders so they can be rebuilt on the carry.
 function aiTools(p){
   if(p.aiV === 1) return;
+  if(CUR_V >= 5) return aiToolsV5(p);
   const {carry, second, tank} = carriers(p), keepers = new Set([carry, second, tank].filter(Boolean));
   for(let guard = 0; guard < 4; guard++){
     const mi = p.items.indexOf('자석제거기'), ri = p.items.indexOf('재조합기');
@@ -957,6 +958,7 @@ function bestComponent(p, options){
   return options.slice().sort((a, b) => score(b) - score(a))[0];
 }
 function aiItems(p){
+  if(CUR_V >= 5) return aiItemsV5(p);
   const {carry, second, tank} = carriers(p);
   const holders = [carry, tank, second].filter(Boolean);
   // Build the most wanted item for each holder from loose components.
@@ -977,6 +979,109 @@ function aiItems(p){
     const fit = order.find(h => h && h.items.length < E.itemSlots && wantList(h).includes(name)) || order.find(h => h && h.items.length < E.itemSlots);
     if(!fit) break;
     fit.items.push(name); p.items.splice(i, 1);
+  }
+}
+// ---------------------------------------------------------------- v5 itemization
+// Items only go where they work: each holder (main carry, main tank, second carry, second tank) has a
+// priority list for its damage type; components are combined only into something a holder wants,
+// duplicates are avoided, wrong items are pulled with magnets and leftovers rerolled with reforgers.
+function itemHolders(p){
+  const {carry, second, tank} = carriers(p), board = p.board.filter(Boolean);
+  const tank2 = board.filter(u => roleOf(unitId(u)) === 'tank' && u !== tank).sort((a, b) => carryScore(p, b) - carryScore(p, a))[0];
+  return {carry, tank, list:[carry, tank, second, tank2].filter(Boolean)};
+}
+const rawPower = u => unitPower[unitId(u)]?.[u.star - 1] ?? 2;
+const itemFits = (u, name) => wantList(u).includes(name);
+function itemWant(h, name, carry, tank){
+  const k = wantList(h).indexOf(name); if(k < 0) return -1;
+  if(h.items.includes(name)) return -1;   // a second copy of the same item rarely stacks well
+  return 40 - k * 1.5 + (h === carry ? 8 : h === tank ? 4 : 0) + Math.min(10, rawPower(h));
+}
+function bestHolder(p, name, H){
+  let best = null;
+  for(const h of H.list){ if(h.items.length >= E.itemSlots) continue; const v = itemWant(h, name, H.carry, H.tank); if(v >= 0 && (!best || v > best.v)) best = {h, v}; }
+  if(best) return best;
+  // Nobody planned wants it: any fielded unit it suits (strongest first), so it still does something.
+  for(const u of p.board.filter(Boolean).sort((a, b) => power(b) - power(a))) if(u.items.length < E.itemSlots && itemFits(u, name) && !u.items.includes(name)) return {h:u, v:0};
+  return null;
+}
+function placeItems(p, H){
+  for(let i = p.items.length - 1; i >= 0; i--){
+    const name = p.items[i]; if(components.includes(name) || TOOLS.includes(name)) continue;
+    const fit = bestHolder(p, name, H); if(!fit) continue;
+    fit.h.items.push(name); p.items.splice(i, 1);
+  }
+}
+function aiItemsV5(p){
+  const H = itemHolders(p);
+  placeItems(p, H);
+  for(let guard = 0; guard < 10; guard++){
+    const loose = p.items.map((n, i) => ({n, i})).filter(x => components.includes(x.n));
+    if(loose.length < 2) break;
+    let best = null;
+    for(let i = 0; i < loose.length; i++) for(let j = i + 1; j < loose.length; j++){
+      const r = recipe(loose[i].n, loose[j].n); if(!r) continue;
+      const fit = bestHolder(p, r.name, H); if(!fit) continue;
+      if(!best || fit.v > best.v) best = {i:loose[i].i, j:loose[j].i, name:r.name, v:fit.v, h:fit.h};
+    }
+    // Hold components for a better recipe unless the bench of components is piling up (or it is late).
+    if(!best || (best.v === 0 && loose.length < (CUR_STAGE >= 4 ? 2 : 4))) break;
+    p.items.splice(Math.max(best.i, best.j), 1); p.items.splice(Math.min(best.i, best.j), 1);
+    best.h.items.push(best.name);
+  }
+  // Slam leftover components (they give stats right away and combine on the unit later):
+  // first into a component a holder already wears when the result suits it, else into a free slot
+  // of a holder that has some recipe with it on its list.
+  for(let guard = 0; guard < 6; guard++){
+    const x = p.items.findIndex(n => components.includes(n)); if(x < 0) break;
+    const n = p.items[x]; let move = null;
+    for(const h of H.list){
+      const c = h.items.findIndex(m => components.includes(m) && recipe(m, n));
+      if(c >= 0){ const r = recipe(h.items[c], n); const v = itemWant(h, r.name, H.carry, H.tank); if(v >= 0 && (!move || v + 100 > move.v)) move = {h, c, name:r.name, v:v + 100}; }
+      else if(h.items.length < E.itemSlots - (h.items.some(m => components.includes(m)) ? 1 : 0) && components.some(o => { const r = recipe(o, n); return r && itemFits(h, r.name) && !h.items.includes(r.name); })){
+        const v = (h === H.carry ? 8 : h === H.tank ? 4 : 0) + rawPower(h); if(!move || v > move.v) move = {h, c:-1, v};
+      }
+    }
+    if(!move) break;
+    p.items.splice(x, 1);
+    if(move.c >= 0) move.h.items[move.c] = move.name; else move.h.items.push(n);
+  }
+  // Finished items nobody can use: reroll them with a reforger (same as equipping one on a spare unit and reforging).
+  for(let guard = 0; guard < 6; guard++){
+    const ri = p.items.indexOf('재조합기');
+    const junk = p.items.findIndex(n => finished.includes(n) && !bestHolder(p, n, H));
+    if(ri < 0 || junk < 0) break;
+    const old = p.items[junk];
+    p.items.splice(Math.max(ri, junk), 1); p.items.splice(Math.min(ri, junk), 1);
+    p.items.push(pick(finished.filter(c => c !== old)));
+    placeItems(p, H);
+  }
+  // A lone component that pairs into nothing useful with what we hold: reforge it into another component.
+  for(let guard = 0; guard < 3; guard++){
+    const ri = p.items.indexOf('재조합기'); if(ri < 0) break;
+    const loose = p.items.map((n, i) => ({n, i})).filter(x => components.includes(x.n));
+    const useful = x => loose.some(y => y !== x && (() => { const r = recipe(x.n, y.n); return r && bestHolder(p, r.name, H); })());
+    const orphan = loose.length >= 2 && loose.find(x => !useful(x));
+    if(!orphan) break;
+    p.items.splice(Math.max(ri, orphan.i), 1); p.items.splice(Math.min(ri, orphan.i), 1);
+    p.items.push(pick(components.filter(c => c !== orphan.n)));
+  }
+}
+function aiToolsV5(p){
+  const H = itemHolders(p), keepers = new Set(H.list);
+  for(let guard = 0; guard < 6; guard++){
+    const mi = p.items.indexOf('자석제거기'); if(mi < 0) break;
+    const hasRoom = name => H.list.some(h => h.items.length < E.itemSlots && itemFits(h, name));
+    // 1) Items stuck on the bench. 2) A planned holder carrying items that do not suit it.
+    // 3) A unit outside the plan holding items one of the holders could use.
+    const target = p.bench.find(u => u && u.items.some(n => finished.includes(n)))
+      || H.list.find(h => h.items.some(n => finished.includes(n) && !itemFits(h, n)))
+      || p.board.find(u => u && !keepers.has(u) && u.items.some(n => finished.includes(n) && hasRoom(n)))
+      // 4) Items parked on a much weaker body of the same type than a fielded unit with free slots (early carry/tank outgrown).
+      || p.board.find(u => u && u.items.some(n => finished.includes(n)) && p.board.some(v => v && v !== u && wantList(v) === wantList(u)
+          && v.items.length < E.itemSlots && rawPower(v) >= rawPower(u) * (p.items.filter(n => n === '자석제거기').length >= 2 ? 1.25 : 1.45)));
+    if(!target) break;
+    p.items.splice(mi, 1); p.items.push(...target.items); target.items = [];
   }
 }
 function aiBoard(room, p){
