@@ -493,3 +493,28 @@ html.m-phone:not(.m-land) .nav-long{display:none}
 @media (max-width:1100px) and (min-aspect-ratio:3/2),(max-height:520px){
   .carousel-row{grid-template-columns:repeat(6,minmax(0,1fr))}
 }
+/* ── Desktop: give the battlefield the height (TFT-like compact shop & bench) ── */
+html:not(.m-phone) .playing main{padding-bottom:6px}
+html:not(.m-phone) .arena-camera{width:min(100%,calc((82dvh - 255px) * 1.78))}
+html:not(.m-phone) .shop-deck{margin-top:6px;padding:6px 8px;gap:8px;align-items:stretch}
+html:not(.m-phone) .shop-deck .wallet{gap:3px;justify-content:center}
+html:not(.m-phone) .shop-deck .deck-action{padding:3px 8px;font-size:12px;min-height:0}
+html:not(.m-phone) .shop-deck .level-line strong{font-size:16px}
+html:not(.m-phone) .stock-head{margin-bottom:4px;min-height:0;gap:8px;align-items:center}
+html:not(.m-phone) .stock-head h2{display:none}
+html:not(.m-phone) .stock-head .odds-row{font-size:11px}
+html:not(.m-phone) .stock-head .odds-toggle,html:not(.m-phone) .stock-head .lock{padding:2px 8px;font-size:11px}
+html:not(.m-phone) .treasury{transform:none;padding:1px 10px;min-height:0;gap:6px}
+html:not(.m-phone) .treasury strong,html:not(.m-phone) .treasury b{font-size:20px;line-height:1.1}
+html:not(.m-phone) .stock-grid{gap:6px}
+html:not(.m-phone) .shop-unit{min-height:0;height:clamp(64px,10.5dvh,96px)}
+html:not(.m-phone) .shop-unit .shop-purchase{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:1fr auto;column-gap:8px;align-items:center;height:100%;padding:4px 8px 5px;text-align:left}
+html:not(.m-phone) .shop-unit .shop-portrait{grid-row:1/3;width:clamp(40px,7dvh,64px);height:clamp(40px,7dvh,64px);margin:0}
+html:not(.m-phone) .shop-unit .shop-portrait img,html:not(.m-phone) .shop-unit .shop-portrait svg{max-height:100%;max-width:100%}
+html:not(.m-phone) .shop-unit .shop-title{align-self:end}
+html:not(.m-phone) .shop-unit .shop-title strong{font-size:14px}
+html:not(.m-phone) .shop-unit .shop-traits{align-self:start;font-size:11px}
+html:not(.m-phone) .shop-unit .shop-meta{position:absolute;top:3px;right:4px;z-index:2}
+html:not(.m-phone) .shop-unit .shop-pay{padding:1px 6px;font-size:12px}
+html:not(.m-phone) .reserve-rail .bench-tile{height:clamp(40px,6.6dvh,62px)}
+@media (max-height:700px){html:not(.m-phone) .arena-camera{width:min(100%,calc((100dvh - 330px) * 1.78))}}
