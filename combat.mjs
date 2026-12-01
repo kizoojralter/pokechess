@@ -105,7 +105,7 @@ function makeTeam(board,side,depth,training={}) {
     const normal=u.data.traits.includes('노말')?team.bonus['노말']:0;
     if(normal){u.speed*=1.10;if(normal>=2){u.atk*=1.12;u.ap*=1.12}if(normal>=3)u.maxPp=Math.max(30,Math.round(u.maxPp*.9));if(normal>=4)u.stacks.normalDamage=.15}
     const baby=u.data.traits.includes('베이비친구')?team.bonus['베이비친구']:0;
-    if(baby){const f=babyStars*tier(baby,.045,.04,.033);u.maxHp*=1+f;u.hp*=1+f;u.atk*=1+f;u.ap*=1+f;u.stacks.babyBonus=f}
+    if(baby){const f=babyStars*tier(baby,.034,.036,.038);u.maxHp*=1+f;u.hp*=1+f;u.atk*=1+f;u.ap*=1+f;u.stacks.babyBonus=f}
     if(team.bonus['응고'])u.armorBuff+=tier(team.bonus['응고'],7,13,22)*(u.data.traits.includes('응고')?2:1);
   }
   for(const u of team.units)u.front=(u.pos??0)<14;
@@ -297,7 +297,8 @@ export function fight(boardA,boardB,seed=0,training=[],gearTimeline=[]){
       pp(target,incomingPp(pre,actual+absorbed,bonus),time,'피격');
     }
     if(target.hp<=0)emit(target,'전투 불능',source,'ko');
-    if(target.hp<=0&&target.id==='유크시'&&!target.stacks.mystic){target.stacks.mystic=1;for(const e of living(teams[1-target.side].units)){for(const k of ['atk','ap','def','res'])e[k]*=.9;e.speed*=.9;}emit(target,'신비의힘',target,'cast',{move:'신비의힘'})}
+    if(target.hp<=0&&target.id==='유크시'&&!target.team.mystic){target.team.mystic=true; // 신비의힘: once per team, however many 유크시
+      for(const e of living(teams[1-target.side].units)){for(const k of ['atk','ap','def','res'])e[k]*=.9;e.speed*=.9;}emit(target,'신비의힘',target,'cast',{move:'신비의힘'})}
     if(trait(target,'방벽') && target.hp>0 && target.hp<=target.maxHp*.6 && !target.stacks.bastion){target.shield+=target.maxHp*tier(trait(target,'방벽'),.14,.21,.30);if(has(target,'구근'))target.bulbUntil=time+6;target.armorBuff+=18;target.resBuff+=18;target.stacks.bastion=1;emit(target,'방벽',target,'status',{status:'shield',amount:target.shield})}
     if(target.hp>0 && has(target,'기합의띠') && target.hp<=target.maxHp*.25 && !target.stacks.sash){target.healTicks=4;target.stacks.sash=1}
     return actual;
