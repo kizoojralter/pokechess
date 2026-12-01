@@ -126,3 +126,6 @@
 .rp-pop b{font-size:clamp(8px,1.15cqw,12px)}
 .rp-critical b{font-size:clamp(9px,1.4cqw,14px)}
 .rp-cast b{font-size:clamp(8px,1.05cqw,11px);padding:.15em .3em}
+/* 3★ 디아루가 시간 정지: frozen units turn grey, no stun stars */
+.rp-unit.cc-timestop .rp-body{filter:grayscale(1) brightness(.82) contrast(1.15)}
+.rp-unit.cc-timestop .rp-body::after{display:none}

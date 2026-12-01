@@ -38,7 +38,8 @@ const palettes = {
   rage:['#3c1028','#a8264a','#ff6a5a','#ffd8b8'],
   time:['#1a2c58','#3a72b8','#9ce4ff','#ffffff'],
   hyper:['#6a1414','#e0442a','#ffb040','#fffbe0'],
-  heal:['#1f5a3a','#3fbf6a','#9dffb4','#f2fff4']
+  heal:['#1f5a3a','#3fbf6a','#9dffb4','#f2fff4'],
+  bloom:['#5a1d3a','#e2649a','#ffb3d1','#fff0f6']
 };
 
 // name: [tier (= unit cost), palette]
@@ -54,7 +55,10 @@ const specs = {
   '전광석화':[1,'air'], '모래지옥':[2,'earth'], '미러코트':[4,'mind'], '신비의힘':[4,'mind'], '시간의포효':[5,'time'], '공간절단':[5,'space'], '새도클로':[5,'ghost'], '섀도다이브':[5,'dark'],
   '매지컬리프':[5,'leaf'], '시드플레어':[5,'sun'], '마그마스톰':[5,'flame'], '심판의뭉치':[5,'gold'],
   // Trait effects
-  '풀의 축복':[2,'leaf'], '싸라기눈':[3,'frost'], '대지의 힘':[3,'earth'], '연쇄 전기':[2,'volt'], '후방 침투':[2,'dark']
+  '풀의 축복':[2,'leaf'], '싸라기눈':[3,'frost'], '대지의 힘':[3,'earth'], '연쇄 전기':[2,'volt'], '후방 침투':[2,'dark'],
+  // 5-cost 3★ ultimates
+  '공간절단':[5,'space'], '공간절단 베기':[5,'space'], '시간 정지':[5,'time'], '시간 붕괴':[5,'time'], '고스트홀':[5,'ghost'], '고스트홀 흡수':[5,'ghost'],
+  '승천':[5,'gold'], '광배':[5,'gold'], '감사의 꽃':[5,'bloom'], '대폭발':[5,'flame'], '대폭발 처치':[5,'flame']
 };
 const alias = {'섀도클로':'새도클로','잎날':'리프블레이드','심판의뭉치기':'심판의뭉치'};
 const getSpec = name => specs[alias[name] || name];
@@ -72,7 +76,7 @@ const keyCell = p => p.x + ',' + p.y;
 
 // Affected ground is derived from the same hex geometry used by the simulator.
 // Enemy-only global abilities highlight actual recipients, including enemies who crossed mid-field.
-const fieldMoves = ['싸라기눈','대지의 힘'];
+const fieldMoves = ['싸라기눈','대지의 힘','시간 정지','고스트홀'];
 export function targetCells(e, name, casts, board, rules, hits = []){
   // Trait field effects play across the whole board.
   if(fieldMoves.includes(name)) return board;
@@ -138,8 +142,8 @@ function telegraph(c, e, w, h, f, reduce){
   const p = e.palette, previous = c.globalAlpha;
   if(fieldMoves.includes(e.name)){
     // Whole-field tint: the board takes the effect's colour, then fades back.
-    const a = e.name === '대지의 힘' ? .42 : .3, k = f < .15 ? f / .15 : 1 - (f - .15) / .85;
-    c.fillStyle = e.name === '대지의 힘' ? p[1] : p[2];
+    const a = e.name === '대지의 힘' ? .42 : e.name === '고스트홀' ? .55 : .3, k = f < .15 ? f / .15 : 1 - (f - .15) / .85;
+    c.fillStyle = e.name === '대지의 힘' ? p[1] : e.name === '고스트홀' ? p[0] : p[2];
     for(const polygon of e.polygons){ paintPath(c, polygon.map(v => center(v, w, h))); c.globalAlpha = previous * a * Math.max(0, k); c.fill(); }
     c.globalAlpha = previous; return;
   }
@@ -370,6 +374,79 @@ function speedLines(c, x, y, R, ang, col, f, seed, n = 3){
 // Move renderers. Each receives a context: g painter, a/b body points, aG/bG ground points,
 // f progress, fr 20-fps frame counter, r cell radius, ang caster→target angle, p palette.
 const FX = {
+  // ── 5-cost 3★ ultimates ──
+  '공간절단':{
+    cast(c){ const {g, aG, f, r, p} = c;
+      g.alpha(1 - f, () => { g.ring(aG.x, aG.y, r * (.4 + f * 1.6), r * (.18 + f * .7), 2, p[2]); g.ring(aG.x, aG.y, r * (.2 + f * 1.1), r * (.1 + f * .5), 1, p[3]); });
+      for(let i = 0; i < 6; i++){ const th = i * full / 6 + f * 3, d = r * (.5 + f * 1.2); g.seg(aG.x + Math.cos(th) * d * .4, aG.y - r * .4 + Math.sin(th) * d * .25, aG.x + Math.cos(th) * d, aG.y - r * .4 + Math.sin(th) * d * .55, 1, i % 2 ? p[2] : p[3]); } }
+  },
+  '공간절단 베기':{
+    cast(c){ const {g, b, f, r, p} = c, k = Math.min(1, f / .35), L = r * 1.9;
+      g.alpha(f < .6 ? 1 : 1 - (f - .6) / .4, () => {
+        g.seg(b.x - L * k, b.y - L * .55 * k, b.x + L * k, b.y + L * .55 * k, 2, p[3]); g.seg(b.x - L * k, b.y - L * .55 * k + 1, b.x + L * k, b.y + L * .55 * k + 1, 1, p[2]);
+        if(f > .15){ const k2 = Math.min(1, (f - .15) / .35); g.seg(b.x + L * k2, b.y - L * .55 * k2, b.x - L * k2, b.y + L * .55 * k2, 2, p[3]); g.seg(b.x + L * k2, b.y - L * .55 * k2 + 1, b.x - L * k2, b.y + L * .55 * k2 + 1, 1, p[1]); } });
+      if(f > .3) shards(c, b.x, b.y, r * .9, p, (f - .3) / .7, c.seed, 7, .3); }
+  },
+  '시간 정지':{
+    cast(c){ const {g, f, r, p} = c, zc = c.zc, R0 = Math.min(c.W, c.H) * .32, hand = f < .25 ? f / .25 * full * 1.5 : full * 1.5;
+      if(f < .06) g.flash('#cfefff', .16);
+      g.alpha(f < .1 ? f / .1 : f > .9 ? (1 - f) / .1 : 1, () => {
+        g.ring(zc.x, zc.y, R0, R0 * .5, 2, p[2]); g.ring(zc.x, zc.y, R0 * .93, R0 * .465, 1, p[1]);
+        for(let i = 0; i < 12; i++){ const th = i * full / 12; g.seg(zc.x + Math.cos(th) * R0 * .82, zc.y + Math.sin(th) * R0 * .41, zc.x + Math.cos(th) * R0 * .93, zc.y + Math.sin(th) * R0 * .465, 1, p[3]); }
+        g.seg(zc.x, zc.y, zc.x + Math.cos(hand - full / 4) * R0 * .75, zc.y + Math.sin(hand - full / 4) * R0 * .375, 2, p[3]);
+        g.seg(zc.x, zc.y, zc.x + Math.cos(hand * .2 - full / 4) * R0 * .5, zc.y + Math.sin(hand * .2 - full / 4) * R0 * .25, 2, p[2]);
+        g.disc(zc.x, zc.y, r * .12, r * .08, p[3]); });
+      for(let i = 0; i < 18; i++) g.px(rnd(c.seed, i) * c.W, rnd(c.seed, i + 40) * c.H, i % 3 ? p[2] : WHITE, 1); }
+  },
+  '시간 붕괴':{
+    cast(c){ const {g, f, r, p} = c, zc = c.zc, R0 = Math.max(c.W, c.H) * .75;
+      if(f < .12) g.flash(WHITE, .5 * (1 - f / .12));
+      g.alpha(f < .7 ? 1 : 1 - (f - .7) / .3, () => { crack(c, zc.x, zc.y, R0, p[3], c.seed, 14, Math.min(1, f * 4)); crack(c, zc.x, zc.y, R0 * .6, p[2], c.seed + 9, 9, Math.min(1, f * 4)); });
+      if(f > .2) for(let i = 0; i < 26; i++){ const q = (f - .2) / .8, x = rnd(c.seed, i) * c.W, y = rnd(c.seed, i + 60) * c.H + q * q * r * 3; g.alpha(1 - q, () => g.seg(x, y, x + r * .18, y + r * .1, 1, i % 2 ? p[3] : p[2])); } }
+  },
+  '고스트홀':{
+    cast(c){ const {g, f, r, p} = c, zc = c.zc, open = Math.min(1, f / .2), R0 = Math.min(c.W, c.H) * .42 * open;
+      g.alpha(f > .9 ? (1 - f) / .1 : 1, () => {
+        g.disc(zc.x, zc.y, R0 * .55, R0 * .28, p[0]);
+        for(let arm = 0; arm < 4; arm++) for(let i = 0; i < 18; i++){ const q = i / 18, th = arm * full / 4 + q * 5 - f * 9, d = R0 * (1 - q * .9);
+          g.px(zc.x + Math.cos(th) * d, zc.y + Math.sin(th) * d * .5, q > .6 ? p[3] : arm % 2 ? p[2] : p[1], q > .5 ? 2 : 1); }
+        g.ring(zc.x, zc.y, R0, R0 * .5, 2, p[1]); });
+      for(let i = 0; i < 10; i++){ const q = (f * 1.4 + rnd(c.seed, i)) % 1, th = rnd(c.seed, i + 20) * full, d = R0 * 1.3 * (1 - q);
+        g.alpha(q, () => g.disc(zc.x + Math.cos(th) * d, zc.y + Math.sin(th) * d * .5, r * .07, r * .07, p[2])); } }
+  },
+  '고스트홀 흡수':{
+    cast(c){ const {g, bG, f, r, p} = c, k = 1 - f;
+      g.disc(bG.x, bG.y, r * (.25 + f * .55), r * (.12 + f * .25), p[0]);
+      g.alpha(k, () => g.ring(bG.x, bG.y, r * (.9 * k + .1), r * (.45 * k + .05), 2, p[2]));
+      for(let i = 0; i < 8; i++){ const th = i * full / 8 + f * 4, d = r * .9 * k; g.px(bG.x + Math.cos(th) * d, bG.y - r * .3 * k + Math.sin(th) * d * .5, i % 2 ? p[3] : p[2], 2); } }
+  },
+  '승천':{
+    cast(c){ const {g, a, aG, f, r, p} = c, w = r * (.5 - f * .3);
+      g.alpha(f < .2 ? f / .2 : 1 - (f - .2) / .8, () => { g.rect(aG.x - w / 2, 0, w, aG.y, p[3]); g.rect(aG.x - w / 4, 0, w / 2, aG.y, WHITE); });
+      sparkles(c, a.x, a.y - r * f * 2, r * .8, p, c.seed, 6); }
+  },
+  '광배':{
+    cast(c){ const {g, a, aG, f, r, p} = c, R0 = r * (1.1 + Math.min(1, f / .25) * .5), cy = a.y - r * .55;
+      if(f < .1) g.flash('#fff6c8', .3);
+      g.alpha(f > .8 ? (1 - f) / .2 : 1, () => {
+        for(let i = 0; i < 16; i++){ const th = i * full / 16 + f * .8; g.seg(a.x + Math.cos(th) * R0 * .55, cy + Math.sin(th) * R0 * .55, a.x + Math.cos(th) * R0 * 1.25, cy + Math.sin(th) * R0 * 1.25, 1, i % 2 ? p[2] : p[3]); }
+        g.ring(a.x, cy, R0, R0, 2, p[2]); g.ring(a.x, cy, R0 * .82, R0 * .82, 1, p[3]);
+        g.disc(aG.x, aG.y, r * .7, r * .3, p[3]); });
+      sparkles(c, a.x, cy, R0 * 1.2, p, c.seed, 6); }
+  },
+  '감사의 꽃':{
+    cast(c){ const {g, a, aG, f, r, p} = c;
+      g.alpha(1 - f, () => { g.ring(aG.x, aG.y, r * (.4 + f * 1.8), r * (.2 + f * .9), 2, p[2]); });
+      for(let i = 0; i < 12; i++){ const th = i * full / 12 + f * 2, d = r * (.3 + f * 1.6); leaf(g, a.x + Math.cos(th) * d, a.y - r * .2 + Math.sin(th) * d * .6 - f * r * .4, r * .18, th + f * 5, p, i % 2 ? p[2] : p[3]); } }
+  },
+  '대폭발':{
+    cast(c){ const {g, f, r, p} = c, zc = c.zc, R0 = Math.max(c.W, c.H) * .7 * Math.min(1, f / .5);
+      if(f < .15) g.flash('#ffe6a0', .55 * (1 - f / .15));
+      g.alpha(1 - f, () => { g.ring(zc.x, zc.y, R0, R0 * .5, 3, p[2]); g.ring(zc.x, zc.y, R0 * .8, R0 * .4, 2, p[3]); }); }
+  },
+  '대폭발 처치':{
+    cast(c){ const {bG, f, r, p} = c; puffs(c, bG.x, bG.y - r * 1.2, r * 1.1, [p[1], p[2], p[3]], f, c.seed, 8, r * .3); shards(c, bG.x, bG.y - r * 1.2, r * 1.2, p, f, c.seed + 3, 8, .5); }
+  },
   // ── Trait effects ──
   '풀의 축복':{
     cast(c){
@@ -1137,8 +1214,8 @@ function healFx(c){
 
 const castSpan = [.42, .5, .62, .78, 1.0];
 const hitSpan = [.36, .42, .5, .58, .72];
-const special = {'마그마스톰':2.75, '섀도다이브':1.22, '시간의포효':1.25, '매지컬리프':1.25, '도깨비불':.95, '풀의 축복':1.15, '싸라기눈':1.45, '대지의 힘':1.05, '후방 침투':.8};
-const zoneHold = {'마그마스톰':2.75, '섀도다이브':1.22, '싸라기눈':1.8, '대지의 힘':1.3};
+const special = {'공간절단':.8, '공간절단 베기':.45, '시간 정지':2.4, '시간 붕괴':1.1, '고스트홀':3.3, '고스트홀 흡수':.75, '승천':1.3, '광배':1.3, '감사의 꽃':1.2, '대폭발':1.1, '대폭발 처치':.85, '마그마스톰':2.75, '섀도다이브':1.22, '시간의포효':1.25, '매지컬리프':1.25, '도깨비불':.95, '풀의 축복':1.15, '싸라기눈':1.45, '대지의 힘':1.05, '후방 침투':.8};
+const zoneHold = {'마그마스톰':2.75, '섀도다이브':1.22, '싸라기눈':1.8, '대지의 힘':1.3, '시간 정지':2.5, '고스트홀':3.4};
 const streams = new Set(['화염방사','용의파동','파괴광선','충전']);
 
 export function createMoveFx(layer, events, project, options){

@@ -57,8 +57,31 @@ function card(id,buy=null,star=1){
     '<span class="card-body"><strong>'+esc(species.name)+'</strong><small class="card-family">'+star+'성 · '+esc(u.id)+' 계열</small><span class="card-traits">'+traitTags(u.traits)+'</span></span></button>';
 }
 function toast(s){const el=$('#toast');el.textContent=s;el.style.display='block';clearTimeout(timer);timer=setTimeout(()=>el.style.display='none',3200)}
-function modal(title,body,kind=''){dialog.dataset.kind=kind;$('#dialogtitle').textContent=title;$('#dialogbody').innerHTML=body;if(!dialog.open)dialog.showModal()}
+// Window stack: opening a window from inside another keeps the previous one (its live nodes, so search
+// boxes and listeners survive); "← 뒤로" or Esc returns to it, × closes them all.
+const modalStack=[];
+function modal(title,body,kind=''){
+  const bodyEl=$('#dialogbody'),curTitle=$('#dialogtitle').textContent,curKind=dialog.dataset.kind||'';
+  if(!dialog.open)modalStack.length=0;
+  else if(kind==='fusion'||curKind==='fusion'||(curTitle===title&&curKind===kind)){/* refresh in place */}
+  else{
+    const again=modalStack.findIndex(m=>m.title===title&&m.kind===kind);
+    if(again>=0)modalStack.length=again;
+    else modalStack.push({title:curTitle,kind:curKind,nodes:[...bodyEl.childNodes],scroll:bodyEl.scrollTop,outer:dialog.scrollTop});
+  }
+  dialog.dataset.kind=kind;$('#dialogtitle').textContent=title;bodyEl.innerHTML=body;bodyEl.scrollTop=0;
+  syncBack();if(!dialog.open)dialog.showModal();
+}
+function syncBack(){const b=$('#back');if(b)b.hidden=!modalStack.length}
+function modalBack(){
+  const prev=modalStack.pop();if(!prev){dialog.close();return}
+  const bodyEl=$('#dialogbody');dialog.dataset.kind=prev.kind;$('#dialogtitle').textContent=prev.title;bodyEl.replaceChildren(...prev.nodes);
+  requestAnimationFrame(()=>{bodyEl.scrollTop=prev.scroll;dialog.scrollTop=prev.outer});syncBack();
+}
 $('#close').onclick=()=>dialog.close();dialog.onclick=e=>{if(e.target===dialog)dialog.close()};
+$('#back')?.addEventListener('click',modalBack);
+dialog.addEventListener('cancel',e=>{if(modalStack.length){e.preventDefault();modalBack()}});
+dialog.addEventListener('close',()=>{modalStack.length=0;syncBack()});
 function dex(){
   modal('포켓몬 도감','<div class="dex-filter"><input class="search" id="search" placeholder="진화 단계 이름 또는 시너지 검색" aria-label="포켓몬 검색"><select id="costfilter" aria-label="코스트"><option value="">모든 코스트</option>'+[1,2,3,4,5].map(v=>'<option value="'+v+'">'+v+'코스트</option>').join('')+'</select></div><div class="dexgrid" id="dexgrid"></div>');
   function filter(){
@@ -232,7 +255,7 @@ function unitDetail(arg,selectedStar){
   sheetPiece={...initial,star:initial.star||1,items:[...(initial.items||[])]};
   const p={...sheetPiece,star:selectedStar||sheetPiece.star},u=byId.get(p.id),species=speciesAt(p.id,p.star);
   const rows=getStarProgression(p);
-  modal(species.name,'<div class="unit-sheet"><div class="unit-cover" style="--tone:'+rarity[u.cost]+'">'+picture(p.id,'',p.star)+'<span>'+'★'.repeat(p.star)+'</span></div><div><div class="type-line">'+u.cost+'코스트 · '+esc(u.role)+' · '+esc(u.id)+' 계열</div><h3>'+esc(species.name)+'</h3><div class="tags">'+u.traits.map(t=>'<button class="tag" data-trait="'+esc(t)+'">'+traitIcon(t)+' '+esc(t)+'</button>').join('')+'</div></div></div>'+statGrid(p)+
+  modal(species.name,'<div class="unit-sheet"><div class="unit-cover" style="--tone:'+rarity[u.cost]+'">'+picture(p.id,'',p.star)+'<span>'+'★'.repeat(p.star)+'</span></div><div><div class="type-line">'+u.cost+'코스트 · '+roleTag(u.role)+' · '+esc(u.id)+' 계열</div><h3>'+esc(species.name)+'</h3><div class="tags">'+u.traits.map(t=>'<button class="tag" data-trait="'+esc(t)+'">'+traitIcon(t)+' '+esc(t)+'</button>').join('')+'</div></div></div>'+statGrid(p)+
     '<article class="technique"><h3>'+esc(u.skill)+'</h3><p>'+esc(u.description)+'</p><p class="formula">'+esc(skillText(p,rows))+'</p><details class="skill-base"><summary>1성 기술 동작과 계수</summary><p>'+esc(skillFormula(p.id))+'</p></details><button type="button" class="lightbtn" data-preview-move="'+esc(u.id)+'" data-preview-star="'+p.star+'">기술 미리보기</button></article>'+
     evolutionTable(p,rows)+(p.items?.length?'<h3 class="mini-title">장착 아이템</h3>'+p.items.map(a=>'<button class="item-chip" data-item-info="'+esc(a)+'">'+itemIcon(a)+esc(a)+'</button>').join(''):''));
 }
@@ -264,10 +287,14 @@ function synergyPane(p){
   return '<section class="hud-panel synergy-pane"><h2>시너지 <small>'+active.length+'개 활성</small></h2><div class="syn-list">'+
     (rows.length?active.map(row).join('')+(idle.length&&active.length?'<div class="syn-sep"></div>':'')+idle.map(row).join(''):'<p class="hud-empty">출전한 포켓몬 없음</p>')+'</div></section>';
 }
+// Tools of the same kind share one slot with a ×N count (the slot acts on the first copy).
+const STACKED_ITEMS=new Set(['재조합기','자석제거기']);
+function bagEntries(items){const out=[],seen=new Map();items.forEach((n,i)=>{if(STACKED_ITEMS.has(n)&&seen.has(n)){seen.get(n).count++;return}const e={n,i,count:1};if(STACKED_ITEMS.has(n))seen.set(n,e);out.push(e)});return out}
+const bagCount=e=>e.count>1?'<b class="bag-count">×'+e.count+'</b>':'';
 function bagPane(p){
   const hasSelection=itemSel!==null&&p.items[itemSel];
   return '<section class="hud-panel bag-pane"><h2>아이템 <button class="plain-link" data-nav="items">조합표</button></h2>'+
-    '<div class="bag-grid">'+(p.items.length?p.items.map((n,i)=>'<button class="bag-slot '+(itemSel===i?'selected':'')+'" data-item="'+i+'" '+(commerceOpen()&&ownArena()?'draggable="true"':'')+' aria-label="'+esc(materials[n]?.[1]||n)+'" title="'+esc(materials[n]?.[1]||n)+'">'+itemIcon(n)+'<small>'+esc(materials[n]?.[1]||n)+'</small></button>').join(''):'<span class="muted">비어 있음</span>')+
+    '<div class="bag-grid">'+(p.items.length?bagEntries(p.items).map(({n,i,count})=>'<button class="bag-slot '+(itemSel===i?'selected':'')+'" data-item="'+i+'" '+(commerceOpen()&&ownArena()?'draggable="true"':'')+' aria-label="'+esc(materials[n]?.[1]||n)+(count>1?' '+count+'개':'')+'" title="'+esc(materials[n]?.[1]||n)+'">'+itemIcon(n)+bagCount({count})+'<small>'+esc(materials[n]?.[1]||n)+'</small></button>').join(''):'<span class="muted">비어 있음</span>')+
     '</div><div class="gear-tip" id="gear-tip">'+(hasSelection?'장착할 포켓몬 또는 조합 재료를 선택하세요.':'')+'</div>'+
     (hasSelection?'<button class="plain-link" data-item-info="'+esc(p.items[itemSel])+'">'+esc(materials[p.items[itemSel]]?.[1]||p.items[itemSel])+' 효과</button>':'')+'</section>';
 }
@@ -292,14 +319,14 @@ function inspection(){
     const {base,cur}=statBundle(p);
     const cell=(k,label,key,cmp=key)=>{const d=(cur[cmp]??0)-(base[cmp]??0),v=key==='hp'?(cur.hp??cur.maxHp):cur[key];return '<div class="st-'+k+'"><dt>'+label+'</dt><dd>'+fnum(v)+(Math.abs(d)>.005?'<span class="stat-bonus '+(d>0?'up':'down')+'">('+(d>0?'+':'')+fnum(d)+')</span>':'')+'</dd></div>'};
     return '<div class="ins-card"><div class="ins-title"><strong>'+esc(monName(p))+'</strong><span class="ins-stars">'+'★'.repeat(p.star||1)+'</span><button data-close-inspect aria-label="기물 정보 닫기">×</button></div>'+
-      '<div class="ins-sub">'+u.cost+'코 · '+esc(u.role)+' · '+esc(u.traits.join(' · ')||'시너지 없음')+'</div>'+
+      '<div class="ins-sub">'+u.cost+'코 · '+roleTag(u.role)+' · '+esc(u.traits.join(' · ')||'시너지 없음')+'</div>'+
       '<div class="ins-skill sk-line"><b class="sk-name">'+esc(u.skill)+'</b>'+skillLine(p)+'</div>'+
       ((p.items||[]).length?'<div class="ins-equipped">'+(p.items||[]).map(n=>'<button class="ins-gear" data-item-info="'+esc(n)+'">'+itemIcon(n)+'</button>').join('')+'</div>':'')+
       '<dl class="ins-mini">'+cell('hp','체력','hp','maxHp')+cell('atk','공격','atk')+cell('ap','특공','ap')+cell('def','방어','def')+cell('res','특방','res')+cell('as','공속','speed')+'</dl>'+
       '<button class="ins-more" data-inspect-full>자세히</button></div>';
   }
   return '<div class="ins-title"><strong>'+esc(monName(p))+'</strong>'+(isMobile()?'<button class="ins-less" data-inspect-full>간단히</button>':'')+'<button data-close-inspect aria-label="기물 정보 닫기">×</button></div>'+
-    '<div class="ins-sub">'+ '★'.repeat(p.star||1)+' · '+u.cost+'코스트 · '+esc(u.role)+'</div><p>'+esc(u.traits.join(' · '))+'</p>'+
+    '<div class="ins-sub">'+ '★'.repeat(p.star||1)+' · '+u.cost+'코스트 · '+roleTag(u.role)+'</div><p>'+esc(u.traits.join(' · '))+'</p>'+
     '<h3>'+esc(u.skill)+'</h3><p>'+esc(u.description)+'</p><p class="ins-formula sk-line">'+skillLine(p)+'</p>'+
     '<h3>장착 아이템</h3><div class="ins-equipped">'+(gear||'없음')+'</div><h3>능력치</h3>'+statGrid(p);
 }
@@ -405,7 +432,7 @@ function shopCard(id,slot,p,can){
   const planned=activePlanIds().has(id);
   return '<div class="shop-unit '+(owned?'owned ':'')+(upgrade?'upgrade':'')+(planned?' planned':'')+'" style="--tier:'+rarity[u.cost]+'">'+(planned?'<span class="plan-star" title="팀 플래너 프리셋">★</span>':'')+
     '<div class="shop-meta">'+(hint?'<span class="'+(upgrade?'upgrade-hint':'owned-hint')+'">'+hint+'</span>':'')+
-    '<button class="shop-pay" data-buy="'+slot+'" data-offer-id="'+esc(id)+'" '+(!can||p.gold<u.cost?'disabled':'')+' aria-label="'+esc(species.name)+' '+u.cost+'골드 구매">구매 '+coin+' '+u.cost+'</button></div>'+
+    '<button class="shop-pay" data-buy="'+slot+'" data-offer-id="'+esc(id)+'" '+(!can||p.gold<u.cost?'disabled':'')+' aria-label="'+esc(species.name)+' '+u.cost+'골드 구매"><span class="pay-word">구매 </span>'+coin+' '+u.cost+'</button></div>'+
     '<button class="shop-purchase" data-shop-detail="'+slot+'" title="눌러서 구매 · 오른쪽 클릭으로 정보" aria-label="'+esc(species.name)+' '+u.cost+'골드 구매">'+
     '<span class="shop-portrait"><span class="card-figure">'+picture(id)+'</span></span>'+
     '<span class="shop-title"><strong>'+esc(species.name)+'</strong></span>'+'<span class="shop-traits">'+traitTags(u.traits)+'</span></button></div>';
@@ -468,7 +495,7 @@ function compactControls(display,p){
   const rows=traitCount(display).filter(t=>t.count>0).sort((a,b)=>b.level-a.level||b.count-a.count);
   const chips=rows.map(t=>'<button class="m-syn tier-'+traitTier(t)+(t.level?'':' idle')+'" data-trait="'+esc(t.name)+'"><span class="syn-badge">'+traitIcon(t.name)+'</span><b>'+t.count+'</b><small>'+esc(t.name)+'</small></button>').join('');
   const own=ownArena(), sel=itemSel!==null&&p.items[itemSel];
-  const bag=p.items.map((n,i)=>'<button class="bag-slot m-bag '+(itemSel===i?'selected':'')+'" data-item="'+i+'" aria-label="'+esc(materials[n]?.[1]||n)+'">'+itemIcon(n)+'</button>').join('');
+  const bag=bagEntries(p.items).map(({n,i,count})=>'<button class="bag-slot m-bag '+(itemSel===i?'selected':'')+'" data-item="'+i+'" aria-label="'+esc(materials[n]?.[1]||n)+(count>1?' '+count+'개':'')+'">'+itemIcon(n)+bagCount({count})+'</button>').join('');
   return '<div class="compact-controls"><div class="m-syn-strip" aria-label="활성 시너지">'+(chips||'<span class="m-empty">시너지 없음</span>')+'<button class="m-all" data-hud="synergy">전체</button></div>'+
     (own?'<div class="m-bag-strip" aria-label="소지품">'+(bag||'<span class="m-empty">아이템 없음</span>')+'</div>':'')+
     '<div class="m-btns"><button data-hud="scout">정찰</button>'+(p.augmentChoices?.length||p.augmentTraitChoices?.length||p.anvilChoices?.length?'<button data-hud="train">증강·모루</button>':'')+'</div>'+
@@ -485,7 +512,17 @@ function game(){readyIds=mergeReadyIds(myPlayer());const p=myPlayer(),display=vi
  return '<div class="arena-ui">'+gameBar(p,prep)+compactControls(display,p)+'<div class="arena-layout"><aside class="left-rail">'+synergyPane(display)+bagPane(p)+damagePane()+'</aside><section class="center-arena">'+arenaShell(display,showFight,enemy)+bench(display)+'</section><aside class="right-rail">'+ranksPane()+'<section id="inspect-panel" class="hud-panel inspect-pane">'+inspection()+'</section></aside></div>'+shopDeck(p)+saleOverlay()+'</div>';
 }
 
-function result(){const names=state.rank.map((seat,i)=>{const p=state.players.find(q=>q.seat===seat);return '<div class="seat"><span class="seatno">'+(i+1)+'</span><strong>'+esc(p?.name)+'</strong><small>'+(p?.seat===state.me?'나':p?.ai?'AI':'')+'</small></div>'}).join('');return top('MATCH RESULT','최종 순위')+'<div class="lobbygrid">'+stage()+'<div class="panel match"><h2>내 순위 · '+(state.rank.indexOf(state.me)+1)+'위</h2>'+names+'<button id="reset" class="primary">대전 로비로</button></div></div>'}
+function result(){
+  // TFT-style final standings: place, trainer, level, the final board (stars + items) and its active synergies.
+  const myPlace=state.rank.indexOf(state.me)+1;
+  const rows=state.rank.map((seat,i)=>{const p=state.players.find(q=>q.seat===seat);if(!p)return '';
+    const f=p.final||{board:p.board.filter(Boolean),level:p.level};
+    const board=f.board.slice().sort((a,b)=>(byId.get(unitId(b))?.cost||0)-(byId.get(unitId(a))?.cost||0)||b.star-a.star);
+    const units=board.map(u=>{const d=byId.get(unitId(u));return '<button class="final-unit" data-unit="'+esc(unitId(u))+'" data-star="'+u.star+'" style="--tier:'+rarity[d?.cost||1]+'" title="'+esc(monName(u))+'"><span class="final-stars">'+'★'.repeat(u.star)+'</span>'+picture(unitId(u),'final-art',u.star)+'<span class="final-items">'+(u.items||[]).map(n=>itemIcon(n)).join('')+'</span></button>'}).join('')||'<span class="muted">기물 없음</span>';
+    const traits=traitCount({board,training:p.training||{}}).filter(t=>t.level>0).sort((a,b)=>b.level-a.level||b.count-a.count).map(t=>'<span class="final-trait tier-'+traitTier(t)+'" title="'+esc(t.name)+' '+t.count+'"><span class="syn-badge">'+traitIcon(t.name)+'</span><b>'+t.count+'</b><small>'+esc(t.name)+'</small></span>').join('')||'<span class="muted">활성 시너지 없음</span>';
+    return '<div class="final-row'+(seat===state.me?' me':'')+' place-'+(i+1)+'"><div class="final-place">'+(i+1)+'<small>위</small></div><div class="final-who"><strong>'+esc(p.name)+'</strong><small>'+(seat===state.me?'나 · ':p.ai?'AI · ':'')+'Lv.'+(f.level||p.level)+'</small></div><div class="final-body"><div class="final-traits">'+traits+'</div><div class="final-board">'+units+'</div></div></div>'}).join('');
+  return top('MATCH RESULT','최종 순위')+'<section class="panel final-standings"><div class="final-head"><h2>내 순위 · '+myPlace+'위</h2><button id="reset" class="primary">대전 로비로</button></div>'+rows+'</section>';
+}
 function tick(){
   now=Date.now()+clockOffset;
   if(!state)return;
@@ -596,6 +633,8 @@ function itemTip(anchor,name,index=null){
   hudTip.hidden=false;placeTip(anchor);
 }
 document.addEventListener('pointerover',e=>{
+  // Touch has no hover: a tap would open a tooltip that never closes and blocks the board.
+  if(e.pointerType==='touch'||e.pointerType==='pen')return;
   if(!state||!['prep','combat'].includes(state.phase)||drag)return;
   const syn=e.target.closest('.syn-list [data-trait]');
   if(syn){if(!tipPinned)traitTip(syn);return}
@@ -612,7 +651,7 @@ document.addEventListener('pointerout',e=>{
   if(tipPinned)return;
   hideTip();
 });
-document.addEventListener('pointerdown',e=>{if(tipPinned&&!e.target.closest('#hud-tip,.syn-list'))hideTip()},true);
+document.addEventListener('pointerdown',e=>{if((tipPinned||e.pointerType==='touch')&&!hudTip.hidden&&!e.target.closest('#hud-tip,.syn-list'))hideTip()},true);
 function paintCarouselTurn(){
   const c=$('#choice-sheet .carousel')||$('.carousel');if(!c)return;
   const el=$('#choice-sheet #carousel-turn')||$('#carousel-turn'),at=Number(c.dataset.unlock),picked=c.dataset.picked==='true';
@@ -1180,3 +1219,11 @@ function syncChoiceSheet(){
   if(host.dataset.html!==src.outerHTML){host.dataset.html=src.outerHTML;host.innerHTML=src.outerHTML}
 }
 smallScreen.addEventListener?.('change',()=>syncChoiceSheet());
+
+// Role shown as two coloured badges: class (탱커 in the health colour) + damage type (공격력/특수공격 colours).
+const ROLE_CLASS={탱커:['탱커','🛡'],전사:['전사','⚔'],마법사:['마법사','✦'],원딜:['원거리 딜러','➶'],암살자:['암살자','✧']};
+function roleTag(role){
+  const [type,cls]=String(role||'').split(' '),c=ROLE_CLASS[cls]||[cls||'',''],phys=type==='공격력';
+  return '<span class="role-tags"><span class="role-cls '+(cls==='탱커'?'role-tank':phys?'role-phys':'role-magic')+'">'+c[1]+' '+esc(c[0])+'</span>'+
+    '<span class="role-dmg '+(phys?'role-phys':'role-magic')+'">'+(phys?'공격력':'특수공격')+' 계열</span></span>';
+}

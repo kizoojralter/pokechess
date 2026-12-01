@@ -418,12 +418,15 @@ function settle(room){
   if(round >= E.maxRounds){ finish(room); return; }
   beginRound(room, round + 1);
 }
+// Final roster for the standings screen: the board as it stood when the player was knocked out / won.
+function snapshotFinal(room, p){ p.final = {round:room.round, level:p.level, board:p.board.filter(Boolean).map(u => ({id:u.id, form:u.form, star:u.star, items:[...(u.items || [])]}))}; }
 function eliminate(room){
   const dead = room.players.filter(p => p.hp <= 0 && p.place == null);
   const alive = room.players.filter(p => p.hp > 0);
   dead.sort((a, b) => a.hp - b.hp);
   let place = alive.length + dead.length;
   for(const p of dead){
+    snapshotFinal(room, p);
     p.place = place--;
     for(const u of [...p.board, ...p.bench]) sellPiece(room, u);
     returnShop(room, p);
@@ -436,7 +439,7 @@ function updateRank(room){
 }
 function finish(room){
   const alive = room.players.filter(p => p.hp > 0).sort((a, b) => b.hp - a.hp);
-  alive.forEach((p, i) => { p.place = i + 1; });
+  alive.forEach((p, i) => { p.place = i + 1; snapshotFinal(room, p); });
   room.phase = 'ended'; room.deadline = null;
   updateRank(room); bump(room);
 }

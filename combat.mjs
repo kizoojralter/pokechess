@@ -200,7 +200,7 @@ function dot(u,target,amount,ticks,key='기술',kind='magic'){
   u.log?.(u,key,target,'status',{status:'dot',duration:ticks*.5});
 }
 function stacks(u,key,max=Infinity){u.stacks[key]=Math.min(max,(u.stacks[key]??0)+1);return u.stacks[key]}
-const activeStatus=(u,time)=>[['airborne',u.air],['stun',u.air>time?0:u.stun],['root',u.root],['slow',u.slow],['wound',u.wound],['burn',u.burnUntil],['bleed',u.dots?.some(d=>d.key==='상처'&&d.remaining>0)?Infinity:0],['weaken',u.weak],['taunt',u.taunt],['guard',u.guard],['hidden',u.hide],['haste',u.buffEnd],['unstoppable',u.unstoppable],['invulnerable',u.invuln]].filter(([,until])=>until>time).map(([key])=>key);
+const activeStatus=(u,time)=>[['airborne',u.air],['stun',u.air>time?0:u.stun],['root',u.root],['slow',u.slow],['wound',u.wound],['burn',u.burnUntil],['bleed',u.dots?.some(d=>d.key==='상처'&&d.remaining>0)?Infinity:0],['weaken',u.weak],['taunt',u.taunt],['guard',u.guard],['hidden',u.hide],['haste',u.buffEnd],['unstoppable',u.unstoppable],['timestop',u.timeStop||0],['invulnerable',u.invuln]].filter(([,until])=>until>time).map(([key])=>key);
 function currentPower(u){
   const extra=u.id==='글레이시아'?Math.max(0,u.speed-bases[u.id].speed)+(has(u,'주눅구슬')&&u.hp<=u.maxHp*.5?.35:0):0;
   return u.ap*(1+u.powerBuff+extra+(has(u,'구근')&&u.bulbUntil>(u.now?.()??0)?.50:0));
@@ -393,7 +393,57 @@ export function fight(boardA,boardB,seed=0,training=[],gearTimeline=[]){
       const x=Math.max(0,Math.min(6,e.x+dx)),y=Math.max(0,Math.min(2*depth-1,e.y+dy));
       if(free({x,y},e)){const from=point(e);e.x=x;e.y=y;moveEvent(e,from,'강제 이동')}
     };
-    switch(id){
+    // ── 5-cost 3★ (TFT style): each legendary's skill becomes a board-deciding ultimate ──
+    const mid={x:3,y:depth-.5}, foesNow=()=>living(teams[1-u.side].units);
+    const strike=(e,factor,k)=>damage(u,e,power*factor,k,true,false,'',label);
+    const execute=(e,name)=>{if(e.hp<=0||e.invuln>time)return;emit(u,name,e,'cast',{move:name,to:point(e)});applyHit(u,e,e.hp+e.shield,name,'true')};
+    const ultimate=()=>{
+      if(u.star<3)return false;
+      switch(id){
+        case '펄기아':{ // 공간절단: rapid cuts through every enemy in turn
+          emit(u,'공간절단',u,'cast',{move:'공간절단',to:point(u)});
+          foesNow().sort((a,b)=>distance(u,a)-distance(u,b)).forEach((e,i)=>after(.2+i*.12,()=>{if(e.hp<=0)return;emit(u,'공간절단 베기',e,'cast',{move:'공간절단 베기',from:point(u),to:point(e)});strike(e,2.2,'true')}));
+          return true}
+        case '디아루가':{ // 시간의포효: everyone but Dialga freezes, then time shatters on the enemies
+          const dur=2.4;
+          for(const x of living(all))if(x!==u){x.stun=Math.max(x.stun,time+dur);x.timeStop=time+dur}
+          emit(u,'시간 정지',u,'cast',{move:'시간 정지',to:mid,duration:dur});
+          after(dur,()=>{if(u.hp<=0)return;emit(u,'시간 붕괴',u,'cast',{move:'시간 붕괴',to:mid});foesNow().forEach(e=>strike(e,3.0,kind))});
+          return true}
+        case '기라티나':{ // 고스트홀: the whole floor opens and swallows enemies one by one
+          u.guard=time+.6;
+          emit(u,'고스트홀',u,'cast',{move:'고스트홀',to:mid});
+          foesNow().sort((a,b)=>distance(u,a)-distance(u,b)).forEach((e,i)=>after(.7+i*.35,()=>execute(e,'고스트홀 흡수')));
+          return true}
+        case '아르세우스':{ // ascends, descends at the centre in a halo, judges every enemy at once
+          const cells=[];for(let y=0;y<2*depth;y++)for(let x=0;x<7;x++)if(free({x,y},u))cells.push({x,y});
+          cells.sort((a,b)=>Math.hypot(a.x-mid.x,a.y-mid.y)-Math.hypot(b.x-mid.x,b.y-mid.y));
+          u.hide=Math.max(u.hide,time+1.3);u.invuln=Math.max(u.invuln||0,time+1.3);
+          const from=point(u);if(cells[0]&&Math.hypot(cells[0].x-mid.x,cells[0].y-mid.y)<Math.hypot(u.x-mid.x,u.y-mid.y)){u.x=cells[0].x;u.y=cells[0].y}
+          emit(u,'승천',u,'move',{from,to:point(u),duration:1.3});
+          emit(u,'승천',u,'cast',{move:'승천',to:from});
+          after(1.3,()=>{if(u.hp<=0)return;emit(u,'광배',u,'cast',{move:'광배',to:point(u)});
+            foesNow().forEach(e=>projectile(u,e,'심판의뭉치','true',.3,()=>damage(u,e,power*1.8,'true',true,false,'',label)))});
+          return true}
+        case '쉐이미':{ // both forms at once, plus a huge shield for the whole team
+          const amount=power*1.3;
+          for(const a of living(u.team.units)){a.shield+=amount;emit(u,'감사의 꽃',a,'status',{status:'shield',amount:Math.round(amount)})}
+          emit(u,'감사의 꽃',u,'cast',{move:'감사의 꽃',to:point(u)});
+          enemies.forEach(e=>strike(e,.42,'physical'));after(.5,()=>foesNow().forEach(e=>strike(e,.48,'magic')));
+          const land=skill[1]??label;
+          for(let i=0;i<4;i++)projectile(u,t,land,'magic',.2+i*.25,()=>{if(t.hp>0){strike(t,utility/4,'magic');if(!has(t,'클리어참'))t.flatResShred+=2.25}around(foesNow(),t,1).filter(e=>e!==t).forEach(e=>strike(e,.1625,'magic'))});
+          return true}
+        case '히드런':{ // wider magma, then every enemy is thrown high and blown up
+          const center=point(packed);
+          for(let n=1;n<=5;n++)after(n*.5,()=>{around(foesNow(),center,3).forEach(e=>perHit(e,.24));around(living(u.team.units),center,3).forEach(a=>a.guard=time+.5)});
+          after(2.6,()=>{if(u.hp<=0)return;const foes=foesNow();
+            for(const e of foes){if(e.unstoppable>time&&e.id!=='아르세우스'){}e.stun=Math.max(e.stun,time+1.3);e.air=Math.max(e.air,time+1.3);u.log?.(u,'에어본',e,'status',{status:'airborne',duration:1.3,high:true})}
+            after(1.05,()=>{emit(u,'대폭발',u,'cast',{move:'대폭발',to:mid});foes.forEach(e=>execute(e,'대폭발 처치'))})});
+          return true}
+      }
+      return false;
+    };
+    if(!ultimate())switch(id){
       case '토대부기':projectile(u,t,label,'magic',.2,()=>{hit(area(),.76);around(living(allies),t,2).sort((a,b)=>a.hp/a.maxHp-b.hp/b.maxHp).slice(0,2).forEach(a=>heal(a,power*utility,time,u,label))});break;
       case '내룸벨트': single();weaken(t,utility/100);break;
       case '렌트라':single(1.15);break;

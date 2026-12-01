@@ -518,3 +518,99 @@ html:not(.m-phone) .shop-unit .shop-meta{position:absolute;top:3px;right:4px;z-i
 html:not(.m-phone) .shop-unit .shop-pay{padding:1px 6px;font-size:12px}
 html:not(.m-phone) .reserve-rail .bench-tile{height:clamp(40px,6.6dvh,62px)}
 @media (max-height:700px){html:not(.m-phone) .arena-camera{width:min(100%,calc((100dvh - 330px) * 1.78))}}
+/* ── Portrait phone: the game fits one screen like an app (no page scroll, so taps never shift the bench) ── */
+html.m-port:has(body.playing),html.m-port body.playing{overflow:hidden;overscroll-behavior:none}
+html.m-port body.playing{height:100dvh}
+html.m-port body.playing main{padding:2px 4px 0;max-width:100vw;overflow:hidden}
+html.m-port body.playing .headerinner{height:38px;min-height:0;padding:0 6px;gap:4px}
+html.m-port body.playing header{margin:0}
+html.m-port body.playing .headerinner nav button{font-size:11px;padding:0 3px}
+html.m-port body.playing .headerinner .brand-mark,html.m-port body.playing .headerinner .brand img{width:22px;height:22px}
+html.m-port .matchbar{display:flex;flex-wrap:nowrap;align-items:center;gap:5px;min-height:0;padding:3px 6px;margin:0 0 3px}
+html.m-port .matchbar .stage-chip strong{font-size:14px;padding:1px 6px}
+html.m-port .matchbar .stage-chip span{font-size:11px}
+html.m-port .matchbar .stage-road{flex:1;min-width:0;overflow:hidden;font-size:10px;padding:0}
+html.m-port .matchbar .phase-label{display:none}
+html.m-port .matchbar .round-clock{min-width:56px;height:20px}
+html.m-port .matchbar .ready-button{padding:4px 9px;font-size:12px;white-space:nowrap}
+html.m-port .arena-ui{gap:3px}
+/* strips: one line each */
+html.m-port .compact-controls{display:flex!important;flex-direction:column!important;gap:3px!important;padding:0!important;margin:0 0 3px}
+html.m-port .compact-controls .m-syn-strip{display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;align-items:center;gap:4px;overflow-x:auto}
+html.m-port .compact-controls .m-syn{display:inline-flex!important;flex-direction:row!important;align-items:center;gap:3px;flex:none;width:auto!important;height:26px;min-height:0!important;padding:1px 7px 1px 2px!important;border-radius:13px}
+html.m-port .compact-controls .m-syn .syn-badge{width:20px;height:20px;flex:none}
+html.m-port .compact-controls .m-syn small{display:inline!important;font-size:10px;white-space:nowrap}
+html.m-port .compact-controls .m-all{flex:none;height:26px;padding:0 9px;font-size:11px}
+html.m-port .compact-controls .m-bag-strip{display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;gap:4px;overflow-x:auto;min-height:32px}
+html.m-port .compact-controls .m-bag{width:32px!important;height:32px!important;flex:none}
+html.m-port .compact-controls .m-btns{position:absolute;right:6px;margin-top:35px}
+html.m-port .compact-controls .m-btns button{height:26px;padding:0 8px;font-size:11px}
+html.m-port .compact-controls{position:relative}
+/* battlefield takes whatever height is left */
+html.m-port .arena-camera{width:min(100%,calc((100dvh - 372px) * 1.42));margin-inline:auto}
+html.m-port #arena-shell .arena-caption{height:22px;font-size:11px}
+/* bench */
+html.m-port .reserve-rail{padding:2px 3px;gap:2px}
+html.m-port .reserve-rail .rail-label,html.m-port .reserve-rail .bench-caption small{display:none}
+html.m-port .reserve-rail .bench-caption{font-size:11px;min-height:0;padding:0 2px}
+html.m-port .reserve-rail .bench-tile{height:40px!important;aspect-ratio:auto}
+/* shop: one control row + one row of compact cards */
+html.m-port .shop-deck{position:static!important;margin:3px 0 0;padding:4px;display:flex!important;flex-direction:column;gap:3px}
+html.m-port .shop-deck .wallet{display:flex!important;flex-direction:row;align-items:center;gap:4px;flex-wrap:nowrap}
+html.m-port .shop-deck .level-line{flex:none;display:flex;gap:4px;align-items:baseline;padding:0 4px}
+html.m-port .shop-deck .level-line strong{font-size:13px}html.m-port .shop-deck .level-line small{font-size:10px}
+html.m-port .shop-deck .xp-track{flex:1;min-width:30px;height:5px}
+html.m-port .shop-deck .deck-action{flex:none;padding:3px 7px;font-size:11px;min-height:0}
+html.m-port .shop-deck .deck-action kbd{display:none}
+html.m-port .shop-stock .stock-head{display:flex;align-items:center;gap:4px;margin:0;min-height:0}
+html.m-port .shop-stock .stock-head h2,html.m-port .shop-stock .odds-row,html.m-port .shop-stock .odds-toggle{display:none}
+html.m-port .treasury{position:static!important;transform:none!important;padding:1px 8px!important;min-height:0!important;margin-right:auto}
+html.m-port .treasury strong{font-size:15px!important}html.m-port .treasury .coin-stack{transform:scale(.7)}
+html.m-port .treasury .interest-row,html.m-port .treasury>i,html.m-port .treasury .interest{display:none}
+html.m-port .shop-stock .lock{padding:2px 7px;font-size:11px}
+html.m-port .stock-grid{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:3px}
+html.m-port .shop-unit{height:66px;min-height:0;position:relative;overflow:hidden}
+html.m-port .shop-unit .shop-purchase{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;padding:12px 2px 3px;gap:1px}
+html.m-port .shop-unit .shop-portrait{width:34px;height:34px;margin:0}
+html.m-port .shop-unit .shop-portrait img,html.m-port .shop-unit .shop-portrait svg{max-width:34px;max-height:34px}
+html.m-port .shop-unit .shop-title strong{font-size:10px;white-space:nowrap}
+html.m-port .shop-unit .shop-traits{display:none}
+html.m-port .shop-unit .shop-meta{position:absolute;top:1px;right:1px;left:auto;z-index:2;pointer-events:none}
+html.m-port .shop-unit .shop-pay{padding:0 4px;font-size:10px;min-height:0;line-height:1.5;pointer-events:none}
+html.m-port .shop-unit .shop-pay>span:not(:last-child){display:none}
+html.m-port .shop-unit .pay-word{display:none}
+html.m-port .shop-unit{height:70px}
+html.m-port .shop-unit .shop-purchase{padding-top:16px}
+html.m-port body.playing .headerinner .fs-button{width:30px;height:30px;padding:0;font-size:14px}
+html.m-port body.playing .headerinner .sprite-pack,html.m-port body.playing .headerinner [data-sprites]{padding:0 6px;font-size:11px}
+/* tall phones: the battlefield also grows in height instead of leaving the bottom empty */
+html.m-port .arena-camera{width:100%;aspect-ratio:auto;height:clamp(190px,calc(100dvh - 388px),118vw)}
+/* role badges: same colours as the HP / 공격력 / 특수공격 stats */
+.role-tags{display:inline-flex;gap:4px;vertical-align:middle;flex-wrap:wrap}
+.role-cls,.role-dmg{display:inline-flex;align-items:center;gap:2px;padding:0 6px;border-radius:9px;font-size:.92em;font-weight:700;line-height:1.55;border:1px solid currentColor;background:color-mix(in srgb,currentColor 14%,transparent)}
+.role-dmg{font-weight:600}
+.role-tank{color:var(--st-hp)}.role-phys{color:var(--st-atk)}.role-magic{color:var(--st-ap)}
+/* ── Final standings ── */
+.final-standings{display:flex;flex-direction:column;gap:6px;max-width:1100px;margin:0 auto}
+.final-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px}
+.final-row{display:grid;grid-template-columns:52px 150px minmax(0,1fr);gap:10px;align-items:center;padding:8px 10px;border-radius:8px;background:#172a23;border:1px solid #33503f}
+.final-row.me{border-color:#e8c45a;background:#29281a}
+.final-row.place-1 .final-place{color:#ffd84a}.final-row.place-2 .final-place{color:#d7e1e6}.final-row.place-3 .final-place{color:#d49a6a}
+.final-place{font-size:28px;font-weight:800;text-align:center;line-height:1}.final-place small{font-size:12px;margin-left:1px}
+.final-who{display:flex;flex-direction:column;min-width:0}.final-who strong{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.final-who small{color:#9fb5a8;font-size:12px}
+.final-body{display:flex;flex-direction:column;gap:5px;min-width:0}
+.final-traits{display:flex;flex-wrap:wrap;gap:4px}
+.final-trait{display:inline-flex;align-items:center;gap:3px;padding:1px 7px 1px 2px;border-radius:12px;border:1px solid #4e6a5c;background:#1d3129;font-size:11px}
+.final-trait .syn-badge{width:18px;height:18px}.final-trait.tier-bronze{border-color:#b9784a}.final-trait.tier-silver{border-color:#b9c6cc}.final-trait.tier-gold{border-color:#e8c45a}.final-trait.tier-prismatic{border-color:#d7a6ff}
+.final-board{display:flex;flex-wrap:wrap;gap:4px}
+.final-unit{position:relative;width:54px;height:62px;padding:12px 2px 2px;border-radius:7px;border:2px solid var(--tier,#4e6a5c);background:#1a2c25;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
+.final-art{width:40px;height:40px;object-fit:contain}
+.final-stars{position:absolute;top:0;left:0;right:0;text-align:center;font-size:9px;color:#ffd84a;letter-spacing:-1px;text-shadow:0 1px 0 #000}
+.final-items{position:absolute;bottom:-4px;left:0;right:0;display:flex;justify-content:center;gap:1px}
+.final-items img,.final-items svg,.final-items .material-icon{width:15px;height:15px;border-radius:3px;box-shadow:0 0 0 1px #000a}
+@media (max-width:640px){.final-row{grid-template-columns:38px minmax(0,1fr);gap:6px}.final-body{grid-column:1/-1}.final-place{font-size:22px}.final-unit{width:46px;height:54px}.final-art{width:34px;height:34px}}
+.bag-slot{position:relative}
+.bag-count{position:absolute;top:1px;right:2px;z-index:2;font-size:11px;line-height:1;padding:1px 3px;border-radius:6px;background:#0d1915e6;color:#ffe066;border:1px solid #ffe06688;pointer-events:none}
+.dialog-back{flex:none;margin-right:6px;padding:3px 10px;font-size:13px;border-radius:14px}
+.dialoghead{display:flex;align-items:center}
+.dialoghead h2{flex:1;min-width:0}
