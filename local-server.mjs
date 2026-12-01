@@ -168,7 +168,7 @@ function beginRound(room, round){
     if(p.hp <= 0) continue;
     // Carousel rounds: no auto-refresh (the shop can't be used while picking), so the current shop carries over.
     if(round > 1){ if(s.kind === 'supply'){} else if(p.locked) p.locked = false; else rollShop(room, p); }
-    else rollShop(room, p);
+    else returnShop(room, p); // 1-1 opening carousel: no shop yet, the first one opens at 1-2
     if(AUGMENT_ROUNDS.includes(round) && p.lastAugmentRound !== round){ p.lastAugmentRound = round; p.augmentChoices = ['anvil', 'gold', 'trait']; }
     refillAnvil(p);
   }
