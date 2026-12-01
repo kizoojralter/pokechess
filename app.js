@@ -423,7 +423,7 @@ function arenaShell(display,showFight,enemy) {
     '<span id="round-result" class="round-result" title="'+esc(recap)+'">'+esc(recap)+'</span>'+'<div id="arena-feed"></div></div></div>';
 }
 function shopCard(id,slot,p,can){
-  if(!id)return '<div class="shop-empty"><i>◇</i><small>'+(p.shopRefreshing?'갱신 중':state.stage?.kind==='opening'?'1-2부터 열림':'구매 완료')+'</small></div>';
+  if(!id)return '<div class="shop-empty"><i>◇</i><small>'+(p.shopRefreshing?'갱신 중':'구매 완료')+'</small></div>';
   const u=byId.get(id),species=speciesAt(id,1);
   const copies=[...p.board,...p.bench,...(p.pendingCopies||[])].filter(piece=>piece?.id===id);
   const owned=copies.length>0, upgrade=copies.filter(piece=>piece.star===1).length%3===2;
