@@ -33,7 +33,7 @@
 .damage-pane h2 small{font-weight:600;color:#a0b1b5;font-size:12px;margin-left:4px}
 .dmg-legend{display:flex;gap:8px;align-items:center;font-size:11px;color:#a0b1b5;margin:2px 0 6px}
 .dmg-legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:-4px}
-.phys{background:#f0a050}.magic{background:#6aa8f0}.true{background:#f2f2f2}
+.dmg-legend i.phys,.dmg-bar i.phys{background:#f2c94c}.dmg-legend i.magic,.dmg-bar i.magic{background:#b07cf0}.dmg-legend i.true,.dmg-bar i.true{background:#e9eef0}.dmg-legend i.heal,.dmg-bar i.heal{background:#9be36a}.dmg-legend i.shield,.dmg-bar i.shield{background:#ffffff}
 .dmg-side{font-size:12px;color:#a9e7b3;margin:6px 0 3px}.dmg-side.foe{color:#ff9a8a}
 .dmg-row{display:grid;grid-template-columns:minmax(0,74px) minmax(0,1fr) 44px;gap:6px;align-items:center;font-size:12px;margin:2px 0}
 .dmg-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dmg-name small{color:#f4d47d;margin-left:2px;font-size:9px}
@@ -649,3 +649,11 @@ html.m-port .ins-more{padding-top:2px;font-size:10.5px}
 /* the battlefield panel takes the spare height (field-coloured letterbox) instead of empty space below the shop */
 html.m-port:has(body.playing) .center-arena>.arena-shell{display:flex;flex-direction:column;min-height:calc(100dvh - var(--port-chrome,394px));background:#55704f;border-radius:6px}
 html.m-port:has(body.playing) .center-arena>.arena-shell>.arena-camera{margin-block:auto}
+/* battle graph tabs (가한 피해 / 받은 피해 / 회복·보호막) */
+.dmg-tabs{display:flex;gap:3px;margin:2px 0 4px}
+.dmg-tabs button{flex:1;padding:3px 2px;font-size:11px;border:1px solid #3d5550;border-radius:5px;color:#a9bcb6;background:#14201f;white-space:nowrap}
+.dmg-tabs button.on{color:#10201a;background:#a9e7b3;border-color:#a9e7b3;font-weight:700}
+.meter-sheet{width:100%;min-width:0;box-sizing:border-box}
+.meter-sheet .dmg-row{grid-template-columns:minmax(0,88px) minmax(0,1fr) 50px;font-size:13px;margin:4px 0}
+.meter-sheet .dmg-bar{height:12px}
+.meter-sheet .dmg-tabs button{font-size:13px;padding:6px 2px}

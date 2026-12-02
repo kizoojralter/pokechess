@@ -299,7 +299,7 @@ export function fight(boardA,boardB,seed=0,training=[],gearTimeline=[]){
     if(target.hp<=0)emit(target,'전투 불능',source,'ko');
     if(target.hp<=0&&target.id==='유크시'&&!target.team.mystic){target.team.mystic=true; // 신비의힘: once per team, however many 유크시
       for(const e of living(teams[1-target.side].units)){for(const k of ['atk','ap','def','res'])e[k]*=.9;e.speed*=.9;}emit(target,'신비의힘',target,'cast',{move:'신비의힘'})}
-    if(trait(target,'방벽') && target.hp>0 && target.hp<=target.maxHp*.6 && !target.stacks.bastion){target.shield+=target.maxHp*tier(trait(target,'방벽'),.14,.21,.30);if(has(target,'구근'))target.bulbUntil=time+6;target.armorBuff+=18;target.resBuff+=18;target.stacks.bastion=1;emit(target,'방벽',target,'status',{status:'shield',amount:target.shield})}
+    if(trait(target,'방벽') && target.hp>0 && target.hp<=target.maxHp*.6 && !target.stacks.bastion){const gain=target.maxHp*tier(trait(target,'방벽'),.14,.21,.30);target.shield+=gain;target.lastGain=gain;if(has(target,'구근'))target.bulbUntil=time+6;target.armorBuff+=18;target.resBuff+=18;target.stacks.bastion=1;emit(target,'방벽',target,'status',{status:'shield',amount:target.shield,gain:Math.round(target.lastGain)})}
     if(target.hp>0 && has(target,'기합의띠') && target.hp<=target.maxHp*.25 && !target.stacks.sash){target.healTicks=4;target.stacks.sash=1}
     return actual;
   }
@@ -427,7 +427,7 @@ export function fight(boardA,boardB,seed=0,training=[],gearTimeline=[]){
           return true}
         case '쉐이미':{ // both forms at once, plus a huge shield for the whole team
           const amount=power*1.3;
-          for(const a of living(u.team.units)){a.shield+=amount;emit(u,'감사의 꽃',a,'status',{status:'shield',amount:Math.round(amount)})}
+          for(const a of living(u.team.units)){a.shield+=amount;emit(u,'감사의 꽃',a,'status',{status:'shield',amount:Math.round(amount),gain:Math.round(amount)})}
           emit(u,'감사의 꽃',u,'cast',{move:'감사의 꽃',to:point(u)});
           enemies.forEach(e=>strike(e,.42,'physical'));after(.5,()=>foesNow().forEach(e=>strike(e,.48,'magic')));
           const land=skill[1]??label;
@@ -455,7 +455,7 @@ export function fight(boardA,boardB,seed=0,training=[],gearTimeline=[]){
       case '슈레도롱마담':projectile(u,t,label,'magic',.25,()=>{single();crowdControl(t,utility)});break;
       case '찌르호크':u.empoweredPower=power;buff(utility/100,4);break;
       case '하마돈':{const near=enemies.filter(e=>distance(u,e)<=1).sort((a,b)=>a.hp-b.hp).slice(0,2);(near.length?selected(near):[t]).forEach(e=>{const dealt=perHit(e,1);if(dealt>0)heal(u,dealt*.6,time,u,label);control(u,e,utility,time,'root')});break}
-      case '유크시':u.shield+=power*utility;u.mirror={power};emit(u,'미러코트',u,'status',{status:'shield',amount:Math.round(u.shield)});break;
+      case '유크시':u.shield+=power*utility;u.mirror={power};emit(u,'미러코트',u,'status',{status:'shield',amount:Math.round(u.shield),gain:Math.round(power*utility)});break;
       case '비버통':hit(cone(u,t,enemies,3),.72);break;
       case '이어롭':single(.65);after(.2,()=>{if(u.hp<=0)return;single(.65);if(t.hp<=0)pp(u,utility,time,'처치 환급',true)});break;
       case '화강돌':{const fan=selected(cone(u,t,enemies,3));hit(fan,.87);fan.forEach(e=>{weaken(e,utility/100);control(u,e,1,time,'root')});}break;

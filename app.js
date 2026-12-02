@@ -366,7 +366,7 @@ const augmentInfo={
 function augmentPane(p){
   const round=state.stage?.label||'';
   if(p.augmentChoices?.length){
-    return '<div class="carousel augment-pane"><div class="carousel-head"><b>증강 선택</b><small>'+esc(round)+' · 하나를 고르세요</small></div><div class="augment-row">'+p.augmentChoices.map(k=>{const [t,ic,d]=augmentInfo[k];return '<button class="augment-card" data-augment="'+k+'"><i>'+ic+'</i><strong>'+esc(t)+'</strong><small>'+esc(d)+'</small></button>'}).join('')+'</div></div>';
+    return '<div class="carousel augment-pane"><div class="carousel-head"><b>증강 선택</b><small>'+esc(round)+' · 하나를 고르세요 · 안 고르면 전투 시작 때 골드 증강</small></div><div class="augment-row">'+p.augmentChoices.map(k=>{const [t,ic,d]=augmentInfo[k];return '<button class="augment-card" data-augment="'+k+'"><i>'+ic+'</i><strong>'+esc(t)+'</strong><small>'+esc(d)+'</small></button>'}).join('')+'</div></div>';
   }
   if(p.augmentTraitChoices?.length){
     const rows=traitCount(p);
@@ -513,7 +513,7 @@ function compactControls(display,p){
   const bag=bagEntries(p.items).map(({n,i,count})=>'<button class="bag-slot m-bag '+(itemSel===i?'selected':'')+'" data-item="'+i+'" aria-label="'+esc(materials[n]?.[1]||n)+(count>1?' '+count+'개':'')+'">'+itemIcon(n)+bagCount({count})+'</button>').join('');
   return '<div class="compact-controls"><div class="m-syn-strip" aria-label="활성 시너지">'+(chips||'<span class="m-empty">시너지 없음</span>')+'<button class="m-all" data-hud="synergy">전체</button></div>'+
     (own?'<div class="m-bag-strip" aria-label="소지품">'+(bag||'<span class="m-empty">아이템 없음</span>')+'</div>':'')+
-    '<div class="m-btns"><button data-hud="scout">정찰</button>'+(p.augmentChoices?.length||p.augmentTraitChoices?.length||p.anvilChoices?.length?'<button data-hud="train">증강·모루</button>':'')+'</div>'+
+    '<div class="m-btns"><button data-meter-open>그래프</button><button data-hud="scout">정찰</button>'+(p.augmentChoices?.length||p.augmentTraitChoices?.length||p.anvilChoices?.length?'<button data-hud="train">증강·모루</button>':'')+'</div>'+
     (sel?'<div class="m-equip-hint">'+itemIcon(p.items[itemSel])+'<span><b>'+esc(materials[p.items[itemSel]]?.[1]||p.items[itemSel])+'</b> — 장착할 포켓몬이나 조합할 재료를 누르세요</span><button class="plain-link" data-item-info="'+esc(p.items[itemSel])+'">효과</button><button class="plain-link" data-item="'+itemSel+'">취소</button></div>':'')+'</div>';
 }
 function lootPane(p){if(!p.lootChoices?.length||state.phase!=='prep'||state.stage?.kind==='supply')return '';return '<div class="loot-tray"><b>보급품</b><small>재료 1개 선택</small>'+p.lootChoices.map(n=>'<button data-loot="'+esc(n)+'">'+itemIcon(n)+' '+esc(materials[n]?.[1]||n)+'</button>').join('')+'</div>'}
@@ -589,27 +589,40 @@ function mergeReadyIds(pl){
   return out;
 }
 // ---- damage meter: totals each piece dealt so far, split by damage type
-function damagePane(){return '<section class="hud-panel damage-pane"><h2>피해량 <small id="dmg-caption"></small></h2><div class="dmg-legend"><i class="phys"></i>물리<i class="magic"></i>마법<i class="true"></i>고정</div><div id="damage-meter"><p class="hud-empty">전투가 시작되면 표시됩니다.</p></div></section>'}
+const METER_TABS={deal:'가한 피해',taken:'받은 피해',support:'회복·보호막'};
+const METER_KEYS={deal:[['phys','물리'],['magic','특수'],['true','고정']],taken:[['phys','물리'],['magic','특수'],['true','고정']],support:[['heal','회복'],['shield','보호막']]};
+let meterTab='deal';
+function meterBody(){return '<div class="dmg-tabs" role="tablist">'+Object.entries(METER_TABS).map(([k,v])=>'<button role="tab" data-meter-tab="'+k+'" class="'+(k===meterTab?'on':'')+'">'+v+'</button>').join('')+'</div><div class="dmg-meter"><p class="hud-empty">전투가 시작되면 표시됩니다.</p></div>'}
+function damagePane(){return '<section class="hud-panel damage-pane"><h2>전투 그래프 <small class="dmg-caption"></small></h2>'+meterBody()+'</section>'}
+function meterSheet(){modal('전투 그래프','<div class="damage-pane meter-sheet">'+meterBody()+'</div>','hud');meterHtml='';paintMeter()}
 let meterCache={key:'',events:[],units:new Map()},lastMeter=null,meterHtml='';
+function meterAdd(tot,uid,k,v,units){if(!(v>0))return;const u=units.get(uid);if(!u)return;const r=tot.get(uid)||{u};r[k]=(r[k]||0)+v;tot.set(uid,r)}
 function paintMeter(){
-  const el=$('#damage-meter');if(!el||!state)return;
-  if(!el.dataset.filled)meterHtml='';el.dataset.filled='1';
+  const els=[...document.querySelectorAll('.dmg-meter')];if(!els.length||!state)return;
+  document.querySelectorAll('[data-meter-tab]').forEach(b=>b.classList.toggle('on',b.dataset.meterTab===meterTab));
   const seat=viewed().seat;let b=null,t=Infinity,live=false;
   if(state.phase==='combat'&&state.battle?.frames?.length&&(state.watchSeat??state.me)===seat){b=state.battle;t=simTimeAt(b.clock,now-b.started);live=true;lastMeter={b,seat};}
   else if(lastMeter&&lastMeter.seat===seat)b=lastMeter.b;
-  if(!b){if(meterHtml!=='empty'){el.innerHTML='<p class="hud-empty">전투가 시작되면 표시됩니다.</p>';meterHtml='empty';}return;}
+  const put=html=>{if(html!==meterHtml){els.forEach(el=>el.innerHTML=html);meterHtml=html}else els.forEach(el=>{if(el.innerHTML!==html)el.innerHTML=html})};
+  if(!b){put('<p class="hud-empty">전투가 시작되면 표시됩니다.</p>');return;}
   const key=b.started+':'+seat;
-  if(meterCache.key!==key){meterCache={key,units:new Map(b.frames[0].units.map(u=>[u.uid,u])),events:b.frames.flatMap(f=>f.events).filter(e=>e.type==='damage'&&(e.amount>0||e.absorbed>0)).sort((x,y)=>x.time-y.time)};}
-  const mine=b.seats[1]===seat?1:0,tot=new Map();
-  for(const e of meterCache.events){if(e.time>t)break;const u=meterCache.units.get(e.source);if(!u)continue;const k=e.kind==='physical'?'phys':e.kind==='true'?'true':'magic';const r=tot.get(e.source)||{phys:0,magic:0,true:0,u};r[k]+=(e.amount||0)+(e.absorbed||0);tot.set(e.source,r);}
-  const rows=[...tot.values()].map(r=>({...r,sum:r.phys+r.magic+r.true}));
-  for(const u of meterCache.units.values())if(!tot.has(u.uid))rows.push({u,phys:0,magic:0,true:0,sum:0});
+  if(meterCache.key!==key){meterCache={key,units:new Map(b.frames[0].units.map(u=>[u.uid,u])),events:b.frames.flatMap(f=>f.events).filter(e=>(e.type==='damage'&&(e.amount>0||e.absorbed>0))||(e.type==='heal'&&e.amount>0)||(e.status==='shield'&&e.gain>0)).sort((x,y)=>x.time-y.time)};}
+  const mine=b.seats[1]===seat?1:0,tot=new Map(),units=meterCache.units,keys=METER_KEYS[meterTab];
+  for(const e of meterCache.events){
+    if(e.time>t)break;
+    if(e.type==='damage'){
+      if(meterTab==='support')continue;
+      const k=e.kind==='physical'?'phys':e.kind==='true'?'true':'magic';
+      meterAdd(tot,meterTab==='deal'?e.source:e.target,k,(e.amount||0)+(e.absorbed||0),units);
+    }else if(meterTab==='support')meterAdd(tot,e.source,e.type==='heal'?'heal':'shield',e.type==='heal'?e.amount:e.gain,units);
+  }
+  const rows=[...units.values()].map(u=>{const r=tot.get(u.uid)||{u};return {...r,sum:keys.reduce((n,[k])=>n+(r[k]||0),0)}});
   const max=Math.max(1,...rows.map(r=>r.sum));
-  const side=s=>rows.filter(r=>r.u.side===s).sort((a,b)=>b.sum-a.sum).map(r=>'<div class="dmg-row"><span class="dmg-name">'+esc(monName(r.u))+'<small>'+'★'.repeat(r.u.star)+'</small></span><span class="dmg-bar">'+['phys','magic','true'].map(k=>r[k]?'<i class="'+k+'" style="width:'+(100*r[k]/max).toFixed(1)+'%" title="'+({phys:'물리',magic:'마법',true:'고정'})[k]+' '+Math.round(r[k])+'"></i>':'').join('')+'</span><b>'+Math.round(r.sum).toLocaleString('ko-KR')+'</b></div>').join('');
+  const side=s=>rows.filter(r=>r.u.side===s).sort((a,b)=>b.sum-a.sum).map(r=>'<div class="dmg-row"><span class="dmg-name">'+esc(monName(r.u))+'<small>'+'★'.repeat(r.u.star)+'</small></span><span class="dmg-bar">'+keys.map(([k,label])=>r[k]?'<i class="'+k+'" style="width:'+(100*r[k]/max).toFixed(1)+'%" title="'+label+' '+Math.round(r[k])+'"></i>':'').join('')+'</span><b>'+Math.round(r.sum).toLocaleString('ko-KR')+'</b></div>').join('');
   const enemy=b.npcName||state.players.find(q=>q.seat===b.seats[1-mine])?.name||'상대';
-  const html='<h3 class="dmg-side">아군</h3>'+side(mine)+'<h3 class="dmg-side foe">'+esc(enemy)+'</h3>'+side(1-mine);
-  const cap=$('#dmg-caption');if(cap)cap.textContent=live?'실시간':'직전 전투';
-  if(html!==meterHtml){el.innerHTML=html;meterHtml=html;}
+  const legend='<div class="dmg-legend">'+keys.map(([k,label])=>'<i class="'+k+'"></i>'+label).join('')+'</div>';
+  document.querySelectorAll('.dmg-caption').forEach(c=>c.textContent=live?'실시간':'직전 전투');
+  put(legend+'<h3 class="dmg-side">아군</h3>'+side(mine)+'<h3 class="dmg-side foe">'+esc(enemy)+'</h3>'+side(1-mine));
 }
 // ---- hover tips: traits highlight their pieces, components list what they build
 const hudTip=document.createElement('div');hudTip.id='hud-tip';hudTip.hidden=true;document.body.append(hudTip);
@@ -1029,6 +1042,8 @@ document.addEventListener('click',e=>{
   if((b.hasAttribute('data-buy')||b.hasAttribute('data-shop-detail')||['xp','reroll'].includes(b.dataset.act))&&!shopInput.accepts(e,b))return;
   if(b.matches('.brand')){e.preventDefault();if(state){confirmExit();return}if(dialog.open)dialog.close();window.scrollTo({top:0,behavior:'smooth'});return}
   if(b.dataset.nav){if(b.dataset.nav==='planner')teamPlanner();else if(b.dataset.nav==='dex')dex();else if(b.dataset.nav==='items')itemBook();else if(b.dataset.nav==='help')guide();else if(state){confirmExit()}else{if(dialog.open)dialog.close();window.scrollTo({top:0,behavior:'smooth'})}return}
+  if(b.hasAttribute('data-meter-open')){meterSheet();return}
+  if(b.dataset.meterTab){meterTab=b.dataset.meterTab;meterHtml='';paintMeter();return}
   if(b.dataset.hud){
     const panel=b.dataset.hud;
     const view={synergy:['팀 시너지',()=>synergyPane(viewed())],items:['소지품',()=>bagPane(myPlayer())],scout:['트레이너 정찰',ranksPane],train:['증강·모루',()=>augmentPane(myPlayer())]}[panel];
