@@ -120,7 +120,7 @@ function buildEffect(event) {
     node.append(el('b','',String(amount(event))+(event.critical?'!':'')));
   } else if(type==='heal' && amount(event)>0) {
     node=el('div','rp-pop rp-heal');node.append(el('i','rp-healring'),el('b','','+'+amount(event)));
-  } else if(type==='cast' && quietCasts.has(event.action)) {
+  } else if(type==='cast' && (quietCasts.has(event.action)||String(event.action).startsWith('·'))) {
     return null;
   } else if(type==='cast') {
     node=el('div','rp-cast');node.append(el('b','',event.action||'기술'));
@@ -223,7 +223,7 @@ export function mountReplay(container, battle, options={}) {
       const states=Array.isArray(state.status)?state.status:[];
       const status=states.map(labelStatus).join(' · ');
       n.status.textContent=status;
-      for(const k of ['stun','root','airborne','burn','weaken','bleed','unstoppable','invulnerable','timestop'])n.wrap.classList.toggle('cc-'+k,states.includes(k));
+      for(const k of ['stun','root','airborne','burn','weaken','bleed','unstoppable','invulnerable','timestop','blind','smoke','curse'])n.wrap.classList.toggle('cc-'+k,states.includes(k));
       const form=state.form&&state.form!==state.id?state.form:'';
       const formPath=season.formSprites?.[state.id+':'+form]||null;
       const spritePath=formPath?asset('assets/forms/'+formPath+'.png',state.id):n.species.sprite;

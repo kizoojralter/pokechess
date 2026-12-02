@@ -14,23 +14,33 @@ export const specs = {
   '엣노래':[5,'mind'], '엣노래 (스텝)':[5,'body'], '엣노래 내려찍기':[5,'body'], '테크노버스터':[5,'hyper'],
   '크로스플레임':[5,'flame'], '크로스썬더':[5,'volt'],
   // 시너지·고유 효과
-  '단단한외곽':[2,'steel'], '부활':[2,'water'], '연막':[2,'dark'],
+  '스마트혼 조준':[2,'steel'], 'V제네레이트 충전':[3,'flame'], '신비의칼 충전':[4,'water'], '방전 충전':[3,'volt'],
+  '최면술 추가':[1,'mind'], '순풍 추가':[2,'air'], '악의파동 여파':[4,'dark'], '베놈쇼크 폭발':[3,'toxic'], '씨뿌리기 흡수':[4,'heal'],
+  '인파이트 충격파':[4,'body'], '랜드로스 지진':[5,'earth'],
+  // 시너지·고유 효과
+  '단단한외곽':[2,'steel'], '부활':[2,'water'], '연막':[2,'dark'], '전투술':[2,'gold'], '추억':[2,'ghost'], '전기 돌진':[2,'volt'], '전기 후퇴':[2,'volt'],
+  '저주':[1,'ghost'], '저주 낙인':[2,'ghost'], '적응변화':[2,'cosmic'], '눈여겨보기':[1,'gold'], '불꽃 고조':[1,'flame'], '투지':[1,'rage'],
 };
-export const alias = {};
+export const alias = {'지진':'랜드로스 지진'};
 export const enemySide = [];
-export const onLine = ['속임수','리프스톰','신비의칼','성스러운칼 검기','테크노버스터'];
+export const onLine = [];
+// 대상 너머까지 이어지는 직선(칸 수) · 세로줄 · X자(팔 길이)
+export const lineLen = {'속임수':8,'리프스톰':10,'신비의칼':3,'성스러운칼 검기':3,'테크노버스터':10};
+export const columns = ['얼다바람'];
+export const xMoves = {'크로스플레임':2,'크로스썬더':2};
 export const cones = {};
 export const disks = {'방전':2,'물놀이':1,'매지컬플레임':1,'V제네레이트':1,'베놈쇼크':1,'치유파동':1,'히트스탬프':1,'꽃잎댄스':1,
-  '불꽃춤':3,'성스러운칼 회전':1,'지진':2,'엣노래':2,'엣노래 내려찍기':1,'크로스플레임':2,'크로스썬더':2,'단단한외곽':1};
+  '불꽃춤':3,'성스러운칼 회전':1,'지진':2,'엣노래':2,'엣노래 내려찍기':1,'단단한외곽':1};
 export const material = {불:'flame',풀:'leaf',물:'water',전기:'volt',비행:'air',벌레:'toxic',격투:'body',드래곤:'cosmic'};
 export const rowMoves = {};
 export const cycleDisks = {};
 export const fieldMoves = [];
-export const special = {};
-export const zoneHold = {'꽃잎댄스':.5};
+export const special = {'테크노버스터':1.0,'크로스플레임':1.0,'크로스썬더':1.0,'V제네레이트 충전':1.0,'신비의칼 충전':.6,'스마트혼 조준':.6,'지진':.95,'얼다바람':.95,'불꽃춤':.95,'엣노래':.9,
+  '신비의칼':.55,'꽃잎댄스':.55,'흙덩이':.55,'방전 낙뢰':.5,'원시의힘':.5,'씨뿌리기':.75,'명상':2,'부활':.9,'연막':1.2,'저주 낙인':.9,'눈여겨보기':.8,'적응변화':.8};
+export const zoneHold = {'꽃잎댄스':.5,'얼다바람':.9,'크로스플레임':1,'크로스썬더':1,'지진':.9};
 export const streams = ['브레이브버드'];
 export const attackFx = {};
 export const moveLift = {};
 export const quietCasts = ['부활'];
-export const quietTicks = ['저주'];
-export const healStyles = {};
+export const quietTicks = ['저주','셸블레이드 출혈','베놈쇼크 중독','씨뿌리기 흡수'];
+export const healStyles = {'거대나무줄기':'leaf'};

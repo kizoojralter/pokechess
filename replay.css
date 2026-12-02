@@ -132,3 +132,12 @@
 
 /* 시즌 물체(5세대 거대나무줄기): PP 막대 없음 */
 .rp-obj .rp-bars .rp-track:nth-child(2){display:none}
+/* 5세대 상태: 실명(눈앞이 캄캄) · 연막(회색 연기) · 저주(보라 기운) */
+.rp-unit.cc-blind .rp-body::before{content:"";position:absolute;left:30%;right:30%;top:22%;height:12%;background:repeating-linear-gradient(90deg,#1a1424 0 40%,transparent 40% 60%,#1a1424 60% 100%);border-radius:40%;box-shadow:0 0 0 1px #c9b8ff88;pointer-events:none;z-index:3}
+.rp-unit.cc-blind .rp-status{color:#c9b8ff}
+.rp-unit.cc-smoke .rp-body{filter:grayscale(.5) brightness(.9) drop-shadow(0 0 4px #9a9aa8) drop-shadow(0 0 8px #6a6a78)}
+.rp-unit.cc-smoke::before{content:"";position:absolute;left:10%;right:10%;top:20%;bottom:0;background:radial-gradient(ellipse at 50% 70%,#b8b8c4aa 0 35%,#8a8a9666 50%,transparent 70%);pointer-events:none;z-index:2;animation:rp-smoke 1.2s ease-in-out infinite alternate}
+@keyframes rp-smoke{from{transform:scale(.92) translateY(2px);opacity:.75}to{transform:scale(1.06) translateY(-2px);opacity:1}}
+.rp-unit.cc-curse .rp-body{filter:drop-shadow(0 0 3px #9a4ad8) drop-shadow(0 0 6px #5a1e8a) saturate(.8)}
+.rp-unit.cc-curse .rp-status{color:#c99cff}
+@media (prefers-reduced-motion:reduce){.rp-unit.cc-smoke::before{animation:none}}
