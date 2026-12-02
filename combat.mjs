@@ -79,31 +79,36 @@ function random(seed) {
   for(const c of String(seed??0)) n=Math.imul(n^c.charCodeAt(0),16777619);
   return () => {n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296};
 }
+// One fighter from a board piece (also used to rebuild a unit mid-fight, e.g. a respawn).
+function makeUnit(piece,index,side,depth,team){
+  const data=byId.get(unitId(piece)), pos=piece.pos??index,row=Math.floor(pos/7);
+  const star=piece.star??1, base=bases[data.id];
+  const items=piece.items??[], gear=gearStats(items);
+  const maxHp=Math.round(base.hp*hpStar[star-1]+gear.hp);
+  const maxPp=Math.max(1,Math.round(base.maxPp*(items.includes('구애머리띠')||items.includes('구애안경')?1.10:1)*(items.includes('구애스카프')?.75:1)*(items.includes('파워풀허브')?.75:1)));
+  const u={role:roleOf(data),id:data.id,uid:piece.uid??side+'-'+pos,side,pos,x:side?6-pos%7:pos%7,y:side?depth-1-row:depth+row,
+    star,spell:spellTier(data.id,star),data,team,items,hp:maxHp,maxHp,pp:Math.min(maxPp,base.pp+gear.pp),maxPp,
+    atk:base.atk*adStar[star-1]*(1+gear.ad)*(items.includes('힘의머리띠')?1.07:1),
+    ap:base.ap*(1+gear.ap)*(items.includes('박식안경')?1.12:1),
+    def:base.def+gear.def,res:base.res+gear.res,
+    speed:base.speed+gear.as,range:base.range+(items.includes('선제공격손톱')?1:0),
+    crit:0.18+gear.crit,critDmg:gear.critDmg,cd:0,casts:0,stun:0,root:0,air:0,slow:0,weak:0,wound:0,shield:0,
+    dots:[],stacks:{},armorBuff:0,resBuff:0,armorShred:0,resShred:0,flatResShred:0,attackBuff:0,powerBuff:0,speedBuff:0,taunt:0,
+    hide:0,invuln:items.includes('은밀망토')?3.2:0,unstoppable:items.includes('클리어참')?8:0,guard:0,healTicks:0,balloonTicks:0};
+  if(has(u,'생명의구슬')) u.hp=Math.round(u.hp*.85);
+  rules.unitInit?.(u,base,piece);
+  return u;
+}
 function makeTeam(board,side,depth,training={}) {
   const team={units:[],bonus:{},earth:0,hail:false};
+  board=rules.prepareBoard?.(board,side)??board;
   board.forEach((piece,index)=>{
     if(!piece || !byId.has(unitId(piece))) return;
-    const data=byId.get(unitId(piece)), pos=piece.pos??index,row=Math.floor(pos/7);
-    const star=piece.star??1, base=bases[data.id];
-    const items=piece.items??[], gear=gearStats(items);
-    const maxHp=Math.round(base.hp*hpStar[star-1]+gear.hp);
-    const maxPp=Math.max(1,Math.round(base.maxPp*(items.includes('구애머리띠')||items.includes('구애안경')?1.10:1)*(items.includes('구애스카프')?.75:1)*(items.includes('파워풀허브')?.75:1)));
-    const u={role:roleOf(data),id:data.id,uid:piece.uid??side+'-'+pos,side,pos,x:side?6-pos%7:pos%7,y:side?depth-1-row:depth+row,
-      star,spell:spellTier(data.id,star),data,team,items,hp:maxHp,maxHp,pp:Math.min(maxPp,base.pp+gear.pp),maxPp,
-      atk:base.atk*adStar[star-1]*(1+gear.ad)*(items.includes('힘의머리띠')?1.07:1),
-      ap:base.ap*(1+gear.ap)*(items.includes('박식안경')?1.12:1),
-      def:base.def+gear.def,res:base.res+gear.res,
-      speed:base.speed+gear.as,range:base.range+(items.includes('선제공격손톱')?1:0),
-      crit:0.18+gear.crit,critDmg:gear.critDmg,cd:0,casts:0,stun:0,root:0,air:0,slow:0,weak:0,wound:0,shield:0,
-      dots:[],stacks:{},armorBuff:0,resBuff:0,armorShred:0,resShred:0,flatResShred:0,attackBuff:0,powerBuff:0,speedBuff:0,taunt:0,
-      hide:0,invuln:items.includes('은밀망토')?3.2:0,unstoppable:items.includes('클리어참')?8:0,guard:0,healTicks:0,balloonTicks:0};
-    if(has(u,'생명의구슬')) u.hp=Math.round(u.hp*.85);
-    rules.unitInit?.(u,base);
-    team.units.push(u);
+    team.units.push(makeUnit(piece,index,side,depth,team));
   });
-  const counts=getTraitCounts(team.units,training);
-  for(const t of traits)team.bonus[t.name]=t.thresholds.filter(required=>(counts[t.name]??0)>=required).length;
-  rules.setupTeam?.(team);
+  const recount=(extra={})=>{const counts=getTraitCounts(team.units,training);for(const k in extra)counts[k]=(counts[k]??0)+extra[k];for(const t of traits)team.bonus[t.name]=t.thresholds.filter(required=>(counts[t.name]??0)>=required).length;};
+  recount();
+  rules.setupTeam?.(team,{recount});
   for(const u of team.units)u.front=(u.pos??0)<14;
   return team;
 }
@@ -190,7 +195,7 @@ function dot(u,target,amount,ticks,key='기술',kind='magic'){
   u.log?.(u,key,target,'status',{status:'dot',duration:ticks*.5});
 }
 function stacks(u,key,max=Infinity){u.stacks[key]=Math.min(max,(u.stacks[key]??0)+1);return u.stacks[key]}
-const activeStatus=(u,time)=>[['airborne',u.air],['stun',u.air>time?0:u.stun],['root',u.root],['slow',u.slow],['wound',u.wound],['burn',u.burnUntil],['bleed',u.dots?.some(d=>(rules.bleedKeys||[]).includes(d.key)&&d.remaining>0)?Infinity:0],['weaken',u.weak],['taunt',u.taunt],['guard',u.guard],['hidden',u.hide],['haste',u.buffEnd],['unstoppable',u.unstoppable],['timestop',u.timeStop||0],['invulnerable',u.invuln]].filter(([,until])=>until>time).map(([key])=>key);
+const activeStatus=(u,time)=>[['airborne',u.air],['stun',u.air>time?0:u.stun],['root',u.root],['slow',u.slow],['wound',u.wound],['burn',u.burnUntil],['bleed',u.dots?.some(d=>(rules.bleedKeys||[]).includes(d.key)&&d.remaining>0)?Infinity:0],['weaken',u.weak],['taunt',u.taunt],['guard',u.guard],['hidden',u.hide],['haste',u.buffEnd],['unstoppable',u.unstoppable],['timestop',u.timeStop||0],['blind',u.blind||0],['smoke',u.smoke||0],['curse',u.curseUntil||0],['invulnerable',u.invuln]].filter(([,until])=>until>time).map(([key])=>key);
 function currentPower(u){
   const extra=rules.powerBonus?.(u,bases[u.id])??0;
   return u.ap*(1+u.powerBuff+extra+(has(u,'구근')&&u.bulbUntil>(u.now?.()??0)?.50:0));
@@ -253,8 +258,20 @@ export function fight(boardA,boardB,seed=0,training=[],gearTimeline=[]){
   const free=(p,self)=>p.x>=0&&p.x<7&&p.y>=0&&p.y<depth*2&&!all.some(e=>e!==self&&e.hp>0&&e.x===p.x&&e.y===p.y);
   function dash(u,t){const choices=neighbors(t).filter(p=>free(p,u)).sort((a,b)=>distance(a,u)-distance(b,u));if(choices.length){const from=point(u);Object.assign(u,choices[0]);moveEvent(u,from,'돌진')}}
   function projectile(u,target,action,kind,delay,fn){emit(u,action,target,'projectile',{kind,duration:delay});after(delay,fn)}
+  // A team is still in the fight while a real (non-object) unit stands or is about to come back.
+  const standing=team=>team.units.some(u=>!u.inert&&(u.hp>0||(u.reviveAt??0)>time));
+  // Rebuild a unit in place from a piece (season respawns): fresh stats, same uid and cell.
+  function respawn(u,piece,mult=1){
+    const at={x:u.x,y:u.y,uid:u.uid,front:u.front},nu=makeUnit({...piece,uid:u.uid,pos:u.pos},u.pos,u.side,depth,u.team);
+    for(const k of Object.keys(u))if(!(k in nu))delete u[k];
+    Object.assign(u,nu,at);
+    u.maxHp*=mult;u.hp=u.maxHp;u.atk*=mult;u.ap*=mult;u.reviveAt=0;
+    u.now=()=>time;u.log=emit;u.bonusHit=(t,raw,kind,name)=>damage(u,t,raw,kind,true,false,name);
+    emit(u,'부활',u,'cast',{move:'부활'});
+    return u;
+  }
   const battleApi={emit,after,damage:(...a)=>damage(...a),applyHit:(...a)=>impact(...a),impact:(...a)=>impact(...a),projectile,dash,free,moveEvent,teams,all,depth,rng,burn:(...a)=>burn(...a),
-    control,dot,stacks,heal,pp,living,around,distance,cone,castLine,neighbors,point,trait,currentAttack,currentPower,spellFootprint,castReach,bases,scaledSpellPower};
+    control,dot,stacks,heal,pp,living,around,distance,cone,castLine,neighbors,point,trait,currentAttack,currentPower,spellFootprint,castReach,bases,scaledSpellPower,respawn,attackSpeed,resistance,now:()=>time};
   // 시즌 전투 규칙 = 기본 규칙 위에 시즌이 준 항목을 덮어쓴 것
   const baseRules=defaultBattle(battleApi),ownRules=rules.battle?.(battleApi)||{};
   const R={...baseRules,...ownRules,setTime(t){baseRules.setTime(t);ownRules.setTime?.(t)}};
@@ -268,7 +285,7 @@ export function fight(boardA,boardB,seed=0,training=[],gearTimeline=[]){
       }
       u.lastStatus=statuses;
     }
-    frames.push({time,events,units:all.map(u=>({uid:u.uid,side:u.side,pos:u.pos,x:u.x,y:u.y,id:u.id,star:u.star,hp:Math.max(0,Math.round(u.hp)),maxHp:Math.round(u.maxHp),pp:Math.round(u.pp),maxPp:Math.round(u.maxPp),shield:Math.round(u.shield),status:activeStatus(u,time),form:rules.formOf?.(u)??null,role:u.role,range:u.range,atk:Math.round(currentAttack(u)),ap:Math.round(currentPower(u)),def:Math.round(resistance(u,true)),res:Math.round(resistance(u,false)),speed:attackSpeed(u,time)}))});events=[];
+    frames.push({time,events,units:all.map(u=>({uid:u.uid,side:u.side,pos:u.pos,x:u.x,y:u.y,id:u.id,star:u.star,hp:Math.max(0,Math.round(u.hp)),maxHp:Math.round(u.maxHp),pp:Math.round(u.pp),maxPp:Math.round(u.maxPp),shield:Math.round(u.shield),status:activeStatus(u,time),form:rules.formOf?.(u)??null,...(u.inert?{obj:true}:{}),role:u.role,range:u.range,atk:Math.round(currentAttack(u)),ap:Math.round(currentPower(u)),def:Math.round(resistance(u,true)),res:Math.round(resistance(u,false)),speed:attackSpeed(u,time)}))});events=[];
   }
   // TFT Burn: a percent of the target's max HP as true damage every second. The strongest burn applies.
   function burn(source,target,rate,duration){
@@ -314,6 +331,7 @@ export function fight(boardA,boardB,seed=0,training=[],gearTimeline=[]){
     if(has(u,'구애스카프'))n*=.90;if(has(u,'돌격조끼'))n*=.95;
     if(kind==='physical' && has(u,'구애머리띠'))n*=1.18;if(kind==='magic' && has(u,'구애안경'))n*=1.26;
     n*=R.outFactor(u,t);
+    n*=R.takenFactor(u,t,kind,skill);
     let pre=n;
     const reduction=resistance(t,kind==='physical');
     const pierce=skill&&!bonusName?R.pierce(u):0;
@@ -351,7 +369,7 @@ export function fight(boardA,boardB,seed=0,training=[],gearTimeline=[]){
     time=tick/10;R.setTime(time);
     while(gear.length&&gear[0].at<=time)equip(gear.shift());
     for(let j=0;j<pending.length;){if(pending[j].at<=time){pending.splice(j,1)[0].fn()}else j++}
-    if(teams.some(team=>!living(team.units).length)){if(events.length)frame();break;}
+    if(teams.some(team=>!standing(team))){if(events.length)frame();break;}
     const order=living(all).map(u=>({u,g:u.role==='전사'||u.role==='암살자'?0:1,tie:rng()})).sort((a,b)=>a.g-b.g||b.u.speed-a.u.speed||a.tie-b.tie);
     for(const {u} of order){
       if(u.hp<=0)continue;
@@ -370,6 +388,7 @@ export function fight(boardA,boardB,seed=0,training=[],gearTimeline=[]){
       if(u.hp<=0)continue;
       if(has(u,'방진고글') && tick%10===0)for(const e of around(enemies,u,1)){damage(u,e,u.maxHp*.012,'magic',true);if(!has(e,'클리어참'))e.armorShred=Math.max(e.armorShred,.2)}
       R.tickUnit(u,enemies,allies);
+      if(u.inert||u.hp<=0)continue; // placed objects (season) never act
       if(tick%10===0 && u.role==='전문가')pp(u,18,time,'시간 회복');
       if(u.stun>time || u.hide>time&&u.lurks)continue;
       const sorted=living(enemies).sort((a,b)=>(u.ignoreTaunt?0:Number(b.taunt>time&&distance(b,u)<=2)-Number(a.taunt>time&&distance(a,u)<=2))||distance(a,u)-distance(b,u)||a.hp-b.hp);
@@ -391,8 +410,9 @@ export function fight(boardA,boardB,seed=0,training=[],gearTimeline=[]){
       if(distance(u,t)>reach){
         if(u.root>time){u.cd=time+.2;continue}
         if(!R.chase(u,t)){const from=point(u);let step;for(const goal of [t,...sorted.filter(e=>e!==t)]){step=nextStep(u,goal,all,depth,reach);if(step)break}if(step)Object.assign(u,step);moveEvent(u,from)}
-        u.cd=time+(has(u,'통굽부츠')?.5:.75);continue;
+        u.cd=time+R.moveDelay(u,has(u,'통굽부츠')?.5:.75);continue;
       }
+      if(u.blind>time){u.cd=time+.2;continue} // 실명: no basic attacks
       emit(u,'공격',t,'attack',{duration:.2});
       pp(u,manaHit[u.role]*(1+R.attackPp(u)),time,'일반 공격 시작');
       const amount=R.attackAmount(u,currentAttack(u));
@@ -413,10 +433,10 @@ export function fight(boardA,boardB,seed=0,training=[],gearTimeline=[]){
       const speed=attackSpeed(u,time);
       u.cd=time+1/Math.max(.25,speed);
     }
-    if(tick%5===0||teams.some(team=>!living(team.units).length))frame();
+    if(tick%5===0||teams.some(team=>!standing(team)))frame();
   }
-  const survivors=teams.map(t=>living(t.units).length);
-  const remaining=teams.map(t=>t.units.reduce((sum,u)=>sum+u.hp,0));
+  const survivors=teams.map(t=>living(t.units).filter(u=>!u.inert).length);
+  const remaining=teams.map(t=>t.units.filter(u=>!u.inert).reduce((sum,u)=>sum+u.hp,0));
   const winner=remaining[0]===remaining[1]?-1:remaining[0]>remaining[1]?0:1;
   return {equipment:initialEquipment,fxVersion:1,winner,survivors,rows:depth*2,cols:7,frames};
 }

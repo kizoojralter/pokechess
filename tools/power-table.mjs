@@ -5,8 +5,8 @@ import {writeFileSync} from 'node:fs';
 import {fight} from '../combat.mjs';
 import {allUnits} from '../data.mjs';
 import {bases} from '../unit-bases.mjs';
-import {seasonId} from '../season.mjs';
-const ids = allUnits.map(u => u.id);
+import {seasonId, season} from '../season.mjs';
+const ids = allUnits.map(u => u.id).filter(id => !(season.objects || []).includes(id)); // 배치 물체 제외
 const entries = ids.flatMap(id => [1, 2, 3].map(star => ({id, star})));
 const slots = id => { const r = bases[id]?.range ?? 1, role = allUnits.find(u => u.id === id).role; return /탱커/.test(role) || r <= 1 ? [2, 3, 4] : r <= 3 ? [9, 10, 11] : [22, 23, 24]; };
 const team = (e, tag) => slots(e.id).map(pos => ({id:e.id, star:e.star, pos, uid:tag + e.id + pos, items:[]}));

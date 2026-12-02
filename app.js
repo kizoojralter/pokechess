@@ -172,7 +172,8 @@ function traitBody(name,row,compact=false){
   const deployed=new Set(),owned=new Set();
   if(state&&['prep','combat'].includes(state.phase)){for(const u of viewed().board.filter(Boolean))deployed.add(unitId(u));for(const u of [...viewed().board,...viewed().bench].filter(Boolean)){owned.add(unitId(u));if(u.id===EEVEE)for(const [f] of EEVEE_FORMS)owned.add(f)}}
   const roster=allUnits.filter(u=>u.traits.includes(name)).sort((a,b)=>a.cost-b.cost);
-  return '<p class="trait-summary">'+esc(ui.summary)+'</p><ol class="trait-tiers">'+tiers+'</ol>'+
+  const extra=state&&season.traitStatus?season.traitStatus(name,viewed()):'';
+  return '<p class="trait-summary">'+esc(ui.summary)+'</p>'+(extra?'<p class="trait-status">'+esc(extra)+'</p>':'')+'<ol class="trait-tiers">'+tiers+'</ol>'+
     '<div class="trait-roster">'+roster.map(u=>'<button class="trait-unit '+(deployed.has(u.id)?'on':owned.has(u.id)?'own':'')+'" '+(compact?'':'data-unit="'+esc(u.id)+'"')+' style="--tier:'+rarity[u.cost]+'" title="'+esc(speciesAt(u.id,1).name+' · '+u.cost+'코스트')+'">'+picture(u.id,'tip-art')+'<small>'+esc(speciesAt(u.id,1).name)+'</small></button>').join('')+'</div>';
 }
 function traitHead(name,row){
@@ -610,7 +611,7 @@ function paintMeter(){
   const put=html=>{if(html!==meterHtml){els.forEach(el=>el.innerHTML=html);meterHtml=html}else els.forEach(el=>{if(el.innerHTML!==html)el.innerHTML=html})};
   if(!b){put('<p class="hud-empty">전투가 시작되면 표시됩니다.</p>');return;}
   const key=b.started+':'+seat;
-  if(meterCache.key!==key){meterCache={key,units:new Map(b.frames[0].units.map(u=>[u.uid,u])),events:b.frames.flatMap(f=>f.events).filter(e=>(e.type==='damage'&&(e.amount>0||e.absorbed>0))||(e.type==='heal'&&e.amount>0)||(e.status==='shield'&&e.gain>0)).sort((x,y)=>x.time-y.time)};}
+  if(meterCache.key!==key){meterCache={key,units:new Map(b.frames[0].units.filter(u=>!u.obj).map(u=>[u.uid,u])),events:b.frames.flatMap(f=>f.events).filter(e=>(e.type==='damage'&&(e.amount>0||e.absorbed>0))||(e.type==='heal'&&e.amount>0)||(e.status==='shield'&&e.gain>0)).sort((x,y)=>x.time-y.time)};}
   const mine=b.seats[1]===seat?1:0,tot=new Map(),units=meterCache.units,keys=METER_KEYS[meterTab];
   for(const e of meterCache.events){
     if(e.time>t)break;

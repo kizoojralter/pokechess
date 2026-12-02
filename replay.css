@@ -129,3 +129,6 @@
 /* 3★ 디아루가 시간 정지: frozen units turn grey, no stun stars */
 .rp-unit.cc-timestop .rp-body{filter:grayscale(1) brightness(.82) contrast(1.15)}
 .rp-unit.cc-timestop .rp-body::after{display:none}
+
+/* 시즌 물체(5세대 거대나무줄기): PP 막대 없음 */
+.rp-obj .rp-bars .rp-track:nth-child(2){display:none}

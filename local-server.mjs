@@ -91,7 +91,7 @@ function newPlayer(seat, name, ai){
   return {seat, name, ai, lot:uid() + uid(), locked:false, streak:0, income:null, actionVersion:0, training:{}, augments:[], augmentChoices:[], augmentTraitChoices:[], anvils:0, anvilChoices:[], interestCap:null,
     hp:E.startHp, gold:E.startGold, level:E.startLevel, xp:0, xpHalf:0, board:Array(E.boardWidth * E.boardRows).fill(null), bench:Array(E.benchSlots).fill(null),
     shop:Array(E.shopSlots).fill(null), items:[], ready:false, wins:0, place:null, mergeSeq:0, mergeEvents:[], lastWin:false, incomeHalf:0,
-    lootOrbs:[], lastResult:null, pendingCopies:[], token:uid() + uid()};
+    lootOrbs:[], lastResult:null, pendingCopies:[], seasonState:{}, token:uid() + uid()};
 }
 const piece = id => ({id, uid:uid(), star:1, items:[]});
 // Pity weighting: each component's weight grows every time it is NOT drawn and resets when it is.
@@ -104,24 +104,27 @@ function drawComponent(owner){
   for(const c of components) w[c] = c === chosen ? 1 : w[c] + PITY_STEP;
   return chosen;
 }
-const boardCount = p => p.board.filter(Boolean).length;
+const boardCount = p => p.board.filter(u => u && !u.obj).length; // season objects (e.g. 5세대 나무줄기) take no slot
 function mergeAll(room, p){
-  const ids = new Set([...p.board, ...p.bench].filter(Boolean).map(u => u.id));
+  const ids = new Set([...p.board, ...p.bench].filter(u => u && !u.obj).map(u => u.id));
   for(const id of ids) mergeCopies(p, id, components, (a, b) => recipe(a, b).name, (keep, receipt) => onUpgrade(room, p, keep, receipt));
   p.bench.length = E.benchSlots;
   for(let i = 0; i < E.benchSlots; i++) if(p.bench[i] === undefined) p.bench[i] = null;
 }
+// Season hooks outside combat. api gives the season what it needs to touch the game safely.
+function seasonApi(room){ return {room, units, allUnits:[...byId.values()], getTraitCounts, traitTable, pick, piece, uid, stage:room.stageInfo, E, sellPiece:u => sellPiece(room, u), unitOf, components, recipes, saleValue, byId}; }
+function syncSeason(room, p){ syncEevee(p); season.syncPlayer?.({...seasonApi(room), p}); }
 function onUpgrade(room, p, keep, receipt){
   p.mergeSeq++;
   p.mergeEvents.push({...receipt, seq:p.mergeSeq});
   if(p.mergeEvents.length > 12) p.mergeEvents.shift();
   season.onUpgrade?.({room, p, keep, units, getTraitCounts, pick, piece});
 }
-function sellPiece(room, unit){ if(unit) room.pool[unit.id] = (room.pool[unit.id] || 0) + copiesOf(unit); }
+function sellPiece(room, unit){ if(unit && !unit.obj) room.pool[unit.id] = (room.pool[unit.id] || 0) + copiesOf(unit); }
 // Copies bought during combat join the roster once the fight is over.
 function settleCopies(room, p){
   if(p.pendingCopies?.length){ p.bench.push(...p.pendingCopies); p.pendingCopies = []; }
-  const ids = new Set([...p.board, ...p.bench].filter(Boolean).map(u => u.id));
+  const ids = new Set([...p.board, ...p.bench].filter(u => u && !u.obj).map(u => u.id));
   for(const id of ids) mergeCopies(p, id, components, (a, b) => recipe(a, b).name, (keep, receipt) => onUpgrade(room, p, keep, receipt));
   const rest = p.bench.filter(Boolean);
   p.bench = Array(E.benchSlots).fill(null);
@@ -172,7 +175,7 @@ function beginRound(room, round){
   room.deadline = Date.now() + (room.carousel ? room.carousel.duration : prepMsFor(s.kind));
   bump(room);
   for(const p of alive) if(p.ai) aiPrep(room, p);
-  for(const p of room.players) syncEevee(p);
+  for(const p of room.players) syncSeason(room, p);
 }
 function pairUp(room, alive){
   const seats = alive.map(p => p.seat), pairs = new Map();
@@ -311,6 +314,8 @@ function dropCreepLoot(room, p, b, enc){
 }
 
 // ---------------------------------------------------------------- combat
+// The board as it fights: the season may annotate pieces (persistent stacks, object health, ...).
+function battleBoard(room, p){ return season.decorateBoard?.({...seasonApi(room), p, board:clone(p.board)}) ?? p.board; }
 function makeBattle(room, seats, boardA, boardB, trainA, trainB, extra = {}){
   const seed = rnd(2 ** 30);
   const sim = fight(clone(boardA), clone(boardB), seed, [trainA || {}, trainB || {}]);
@@ -326,7 +331,7 @@ function beginCombat(room){
   for(const p of room.players){
     if(p.hp <= 0) continue;
     autoPlace(p);
-    syncEevee(p);
+    syncSeason(room, p);
     // Unanswered augment prompts resolve to their first option; anvils stay until opened.
     if(p.augmentChoices?.length) chooseAugment(p, p.augmentChoices.includes('gold') ? 'gold' : p.augmentChoices[0]);
     if(p.augmentTraitChoices?.length) chooseAugmentTrait(p, p.augmentTraitChoices[0]);
@@ -340,7 +345,7 @@ function beginCombat(room){
     const enc = room.encounter, foe = Array(28).fill(null);
     for(const u of enc.units) foe[u.pos] = {id:u.id, star:u.star, uid:'wild-' + u.pos, items:[]};
     for(const p of alive){
-      const b = makeBattle(room, [p.seat, -1], p.board, foe, p.training, {}, {npcName:enc.name});
+      const b = makeBattle(room, [p.seat, -1], battleBoard(room, p), foe, p.training, {}, {npcName:enc.name});
       b.key = room.code + ':' + room.round + ':' + p.seat; room.battles.push(b); room.battleBySeat.set(p.seat, b);
       dropCreepLoot(room, p, b, enc);
     }
@@ -349,7 +354,7 @@ function beginCombat(room){
     for(const p of alive){
       const m = room.pairs.get(p.seat); if(!m || done.has(p.seat)) continue;
       const q = room.players[m.opp];
-      const b = makeBattle(room, [p.seat, q.seat], p.board, q.board, p.training, q.training, {ghost:m.ghost});
+      const b = makeBattle(room, [p.seat, q.seat], battleBoard(room, p), battleBoard(room, q), p.training, q.training, {ghost:m.ghost});
       b.key = room.code + ':' + room.round + ':' + p.seat;
       room.battles.push(b); room.battleBySeat.set(p.seat, b); done.add(p.seat);
       if(!m.ghost){ room.battleBySeat.set(q.seat, b); done.add(q.seat); }
@@ -362,7 +367,7 @@ function beginCombat(room){
   bump(room);
 }
 const lastFrame = b => b.frames.at(-1);
-function survivorsOf(b, side){ return (lastFrame(b)?.units || []).filter(u => u.side === side && u.hp > 0); }
+function survivorsOf(b, side){ return (lastFrame(b)?.units || []).filter(u => u.side === side && u.hp > 0 && !u.obj); }
 function deathTimes(b){
   const out = new Map();
   for(const f of b.frames) for(const u of f.units) if(u.hp <= 0 && !out.has(u.uid)) out.set(u.uid, {time:f.time, x:u.x, y:u.y, side:u.side});
@@ -380,6 +385,7 @@ function settle(room){
         A.hp = Math.max(0, A.hp - damage);
         A.lastResult = {round, kind:'wild', outcome:clear ? 'clear' : 'fail', defeated, total, opponent:enc.name, damage, dealt:0};
         A.lastWild = {round, name:enc.name, won:clear};
+        season.afterCombat?.({...seasonApi(room), p:A, foe:null, battle:b, side:0, won:clear, lost:!clear});
         continue;
       }
       const C = room.players[c], ghost = !!b.ghost;
@@ -396,6 +402,7 @@ function settle(room){
         me.lastWin = won; if(won) me.wins++;
         me.streak = won ? Math.max(1, me.streak + 1) : lost ? Math.min(-1, me.streak - 1) : 0;
         me.lastResult = {round, kind:'pvp', outcome:won ? 'win' : draw ? 'draw' : 'loss', opponent:foe.name + (ghost && side === 0 ? ' (분신)' : ''), damage, dealt};
+        season.afterCombat?.({...seasonApi(room), p:me, foe, battle:b, side, won, lost});
       }
     }
   }
@@ -1165,7 +1172,7 @@ export function handle(path, d = {}){
     if(path === 'action'){
       if(d.requestId && room.requests.has(d.requestId)) return room.requests.get(d.requestId);
       act(room, p, d);
-      for(const q of room.players) syncEevee(q);
+      for(const q of room.players) syncSeason(room, q);
       advance(room);
       const res = {status:200, body:{state:view(room, p.seat, d.watchSeat ?? p.seat, d.knownBattleKey)}};
       if(d.requestId){ room.requests.set(d.requestId, res); if(room.requests.size > 200) room.requests.delete(room.requests.keys().next().value); }

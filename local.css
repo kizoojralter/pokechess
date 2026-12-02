@@ -657,3 +657,5 @@ html.m-port:has(body.playing) .center-arena>.arena-shell>.arena-camera{margin-bl
 .meter-sheet .dmg-row{grid-template-columns:minmax(0,88px) minmax(0,1fr) 50px;font-size:13px;margin:4px 0}
 .meter-sheet .dmg-bar{height:12px}
 .meter-sheet .dmg-tabs button{font-size:13px;padding:6px 2px}
+
+.trait-status{margin:.3em 0;padding:.25em .5em;border-radius:6px;background:rgba(255,255,255,.07);font-size:.86em;color:#ffe9a8}

@@ -11,7 +11,7 @@ const FXC=season.fx||{};
 const elementById = new Map(catalog.map(u=>[u.id,u.traits[0]]));
 const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 const mix = (a, b, t) => a + (b - a) * t;
-const statusLabels = {stun:'기절',root:'속박',airborne:'에어본',slow:'둔화',wound:'치유 감소',weak:'쇠약',taunt:'도발',shield:'보호막',burn:'화상',hidden:'은신',untargetable:'지정 불가',dot:'지속 피해',weaken:'약화',guard:'피해 감소',haste:'강화',bleed:'상처',timestop:'시간 정지',unstoppable:'저지 불가',invulnerable:'무적'};
+const statusLabels = {stun:'기절',root:'속박',airborne:'에어본',slow:'둔화',wound:'치유 감소',weak:'쇠약',taunt:'도발',shield:'보호막',burn:'화상',hidden:'은신',untargetable:'지정 불가',dot:'지속 피해',weaken:'약화',guard:'피해 감소',haste:'강화',bleed:'상처',timestop:'시간 정지',unstoppable:'저지 불가',invulnerable:'무적',blind:'실명',smoke:'연막',curse:'저주'};
 const kinds = {physical:'물리',magic:'특수',special:'특수',true:'고정',dot:'지속'};
 const fxColors = {physical:'#ffdd81',magic:'#96caff',special:'#96caff',true:'#f1e4ff',dot:'#eea4ff',heal:'#9effbc'};
 const elements = {불꽃:'#ff814e',전기:'#ffdf5a',풀:'#9af883',강철:'#caedf0',드래곤:'#c9a2ff',고스트:'#c19cff',얼음:'#a1edff',땅:'#e9b47a',악:'#cda4d8',노말:'#fff1c9'};
@@ -38,7 +38,7 @@ function drawGrid(rows) {
   return template.content.firstElementChild;
 }
 function unitElement(unit, ally) {
-  const wrap=el('div','rp-unit '+(ally?'rp-ally':'rp-foe')), body=el('div','rp-body');
+  const wrap=el('div','rp-unit '+(ally?'rp-ally':'rp-foe')+(unit.obj?' rp-obj':'')), body=el('div','rp-body');
   const shadow=el('i','rp-shadow'), sprite=el('img','rp-sprite unit-art star-'+(unit.star||1));
   const species=speciesAt(unit.id,unit.star);
   sprite.src=species.sprite; sprite.alt=species.name;

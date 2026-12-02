@@ -85,3 +85,18 @@ POKECHESS_SEASON=gen5 node -e "import('./local-server.mjs')"   # 불러오기 �
 ```
 
 템플릿 시즌도 AI 게임 한 판이 끝까지 도는 것을 확인했습니다.
+
+## 5세대에서 추가된 연결 지점
+
+전투 규칙(`rules`)
+- `prepareBoard(board, side)`: 전투 직전 보드 조정(예: 신체교환 별 +1). 새 배열을 돌려주세요.
+- `unitInit(u, base, piece)`: 세 번째 인자로 보드 기물(`piece`)을 받습니다. `piece.obj`인 물체는 `u.inert=true`로 두면 행동하지 않고, 승패·생존 수에서 빠지며 적은 공격할 수 있습니다.
+- `setupTeam(team, {recount})`: `recount({속성:1})`로 시너지를 다시 셉니다(유전자쐐기처럼 기물을 빼거나 속성을 더할 때).
+- 전투 훅: `takenFactor(u, t, kind, skill)`(받는 피해 배율), `moveDelay(u, base)`(이동 간격), `u.blind`(실명: 일반 공격 불가), `u.reviveAt` + `api.respawn(u, piece, mult)`(그 자리 부활).
+
+게임 규칙(시즌 index)
+- `decorateBoard(api)`: 전투에 나가는 보드 복사본에 정보를 붙이거나 물체를 세웁니다.
+- `afterCombat(api)`: 전투가 끝난 뒤 플레이어마다 한 번(`won`, `foe`, `battle`, `side`). 영구 기록은 `p.seasonState`에 둡니다.
+- `syncPlayer(api)`: 준비 단계마다 플레이어 상태를 맞출 때.
+- `traitStatus(name, p)`: 시너지 설명창에 보일 현재 상태 문구.
+- `objects`: 전투 때만 놓이는 물체 기물 id 목록(AI 표 생성에서 빠짐).
