@@ -153,8 +153,9 @@ function battle(api){
       테라키온:label,불카모스:label,코바르온:'성스러운칼 회전',랜드로스:label,메로엣타:u.step?'엣노래 (스텝)':label,케르디오:'신비의칼 충전',제브라이카:'방전 충전',드레디어:label,맘복치:null,
       큐레무:u.fused?undefined:label,게노세크트:null,어지리더:label};
     const first=selfStart[u.id];
+    const heroBoost=!!(u.crossReady&&!u.crossUsed),hx=heroBoost?{hero:true}:{};
     if(first)emit(u,label,u,'cast',{move:first});
-    else if(first===undefined)emit(u,label,t,'cast',{move:label});
+    else if(first===undefined){if(heroBoost)emit(u,'·영웅의십자',u,'cast',{move:'영웅의십자'});emit(u,label,t,'cast',{move:label,...hx});}
     else emit(u,label,u,'cast',{move:'_'});
     const spent=u.pp;u.pp=0;u.manaLockUntil=time+1;emit(u,'PP 소비',u,'pp',{amount:-spent});u.casts+=1;
     if(has(u,'속임수주사위')&&(u.stacks.dice??0)<10){u.stacks.dice=(u.stacks.dice??0)+1;u.powerBuff+=.09}
@@ -328,8 +329,13 @@ function battle(api){
         break}
       // 5코
       case '큐레무':{
-        if(u.fused==='white'){hit(t,AP([450,675,4000]),'magic');t.weak=time+4;t.weakness=.25;break}
-        if(u.fused==='black'){hit(t,AD([340,510,3000]),'physical');stun(t,1.5);break}
+        if(u.fused){ // 화이트·블랙큐레무: 레시라무·제크로무 기술의 강화판, 같은 X자 범위
+          const zone=atCells([point(t),...xCells(t)],foesOf(u));
+          for(const e of zone){
+            if(u.fused==='white'){hit(e,AP([450,675,4000]),'magic');if(e.hp>0&&!e.inert&&!has(e,'클리어참')){e.weak=time+4;e.weakness=.25}}
+            else{hit(e,AD([340,510,3000]),'physical');stun(e,1.5)}
+          }
+          break}
         for(const e of foes.filter(e=>e.x===u.x)){hit(e,AP([300,450,2700]));stun(e,2,'root')}
         shieldUp(u,u.maxHp*[.15,.20,.60][S],4,label);break}
       case '랜드로스':{

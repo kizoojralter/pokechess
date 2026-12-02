@@ -98,6 +98,17 @@ export function targetCells(e, name, casts, board, rules, hits = []){
   if(radius) return board.filter(p => rules.hexDistance(p, e.to) <= radius);
   return [e.to];
 }
+// 바닥에 칠할 범위: 기술 모양 + 실제로 기술에 맞은 칸(모양 밖에서 맞은 대상도 빠짐없이).
+// 자기 강화처럼 자기 칸 하나뿐이고 맞은 적이 없으면 바닥 표시를 하지 않습니다.
+export function castFootprint(e, name, count, cells, rules, sourceHits){
+  const recipients = subset(sourceHits, e.time, e.time + .5);
+  const shape = targetCells(e, name, count, cells, rules, recipients);
+  const landed = subset(sourceHits, e.time, e.time + .8).filter(h => h.skill && h.action === '피해' && h.to);
+  const seen = new Set(shape.map(keyCell)), out = [...shape];
+  for(const h of landed){ const k = keyCell(h.to); if(!seen.has(k) && cells.some(c => keyCell(c) === k)){ seen.add(k); out.push({x:h.to.x, y:h.to.y}); } }
+  const selfOnly = out.length === 1 && e.from && keyCell(out[0]) === keyCell(e.from) && !landed.length && !disks[name] && !fieldMoves.includes(name);
+  return selfOnly ? [] : out;
+}
 function indexHits(events){
   const bySource = new Map();
   for(const e of events){
@@ -1182,9 +1193,10 @@ const FX = {
 const C5 = {
   anger:['#4a140c','#d8502a','#ffa060','#ffe2b8'], bluefire:['#10305e','#2a72d8','#8cd4ff','#ffffff'],
   ghostfire:['#2a1240','#7a3cc8','#c08cff','#f4e4ff'], stone:['#3a3632','#7e766c','#bcb2a2','#f0e8da'],
-  ice:['#244a7a','#6aaee0','#cdf2ff','#ffffff'], rainbow:['#e2649a','#f6d670','#8ad0f0','#9dffb4'],
+  ice:['#244a7a','#6aaee0','#cdf2ff','#ffffff'], redfire:['#5a0c12','#d8282a','#ff6a34','#ffd08a'], rainbow:['#e2649a','#f6d670','#8ad0f0','#9dffb4'],
   shell:['#3a2a1c','#9a6a3a','#e0b070','#fff0cc'], cass:[['#6e1f2a','#e1502a','#ffa33e','#fff39a'],['#6e4a20','#e9a524','#ffe043','#fffcd0'],['#1f4f88','#3990d0','#86d6f0','#effcff']]
 };
+const x0 = (a, d) => a.x + d;
 const note = (g, x, y, s, col, edge) => { // ♪ 음표
   g.oval(x, y, s * .55 + 1, s * .4 + 1, -.4, edge); g.oval(x, y, s * .55, s * .4, -.4, col);
   g.rect(x + s * .38, y - s * 1.5, Math.max(1, s * .2), s * 1.5, edge); g.seg(x + s * .45, y - s * 1.5, x + s * .95, y - s * 1.05, Math.max(1, s * .22), edge);
@@ -1199,6 +1211,15 @@ const blade = (g, x0, y0, x1, y1, w, p) => { // 빛나는 칼날(끝이 뾰족�
 };
 const fist = (g, x, y, s, p) => { g.disc(x, y, s + 1, s * .85 + 1, p[0]); g.disc(x, y, s, s * .85, p[1]); for(let i = 0; i < 3; i++) g.seg(x - s * .5 + i * s * .45, y - s * .55, x - s * .5 + i * s * .45, y - s * .1, 1, p[0]); g.disc(x - s * .3, y + s * .2, s * .35, s * .25, p[2]); };
 const geyser = (c, x, y, h, w, p, f) => { const g = c.g; for(let i = 0; i < 5; i++){ const q = (f * 3 + i / 5) % 1, yy = y - q * h; g.disc(x + Math.sin(i * 2 + c.fr) * w * .3, yy, w * (1 - q * .5) + 1, w * .5 + 1, p[0]); g.disc(x + Math.sin(i * 2 + c.fr) * w * .3, yy, w * (1 - q * .5), w * .5, i % 2 ? p[1] : p[2]); } };
+// 영웅의십자로 강화된 크로스 기술: 금빛 X 광선 + 짝(불↔전기)의 기운이 섞이고 적이 떠오름
+const heroCross = (c, fire) => { const {g, bG, f, r} = c, G = palettes.gold, other = fire ? palettes.volt : palettes.flame;
+  if(f < .3) return; const q = (f - .3) / .7, L = r * 3.2 * Math.min(1, q * 2.5);
+  for(const [dx, dy] of [[1, .55], [1, -.55]]){ const n = Math.hypot(dx, dy), ux = dx / n, uy = dy / n;
+    g.alpha(1 - q * .8, () => { g.seg(bG.x - ux * L, bG.y - uy * L, bG.x + ux * L, bG.y + uy * L, Math.max(3, r * .5), G[2]); g.seg(bG.x - ux * L, bG.y - uy * L, bG.x + ux * L, bG.y + uy * L, Math.max(1, r * .2), WHITE); }); }
+  c.zone.forEach((z, i) => { if(fire){ if((c.fr + i) % 3 < 2) g.bolt(z.x, z.y - r * 1.2, z.x, z.y, c.seed + c.fr + i, 1, other[1], WHITE, r * .2); } else flame(g, z.x + r * .25, z.y, r * .3 * (1 - q * .5), other, Math.sin(c.fr + i));
+    if(q < .6){ const lift = q / .6; g.seg(z.x - r * .3, z.y - lift * r * 1.2, z.x - r * .3, z.y - lift * r * 1.2 - r * .3, 1, G[3]); g.seg(z.x + r * .3, z.y - lift * r * 1.3, z.x + r * .3, z.y - lift * r * 1.3 - r * .3, 1, G[3]); } });
+  if(q < .15) g.flash(G[3], .18);
+};
 const lineEnd = c => c.zone.length ? c.zone.reduce((m, z) => Math.hypot(z.x - c.aG.x, z.y - c.aG.y) > Math.hypot(m.x - c.aG.x, m.y - c.aG.y) ? z : m, c.zone[0]) : c.bG;
 
 Object.assign(FX, {
@@ -1507,15 +1528,37 @@ Object.assign(FX, {
         g.poly([[z.x - r * .15, z.y], [z.x - r * .1, z.y - h * .85], [z.x + r * .08, z.y]], P[2]); g.px(z.x - r * .1, z.y - h * .6, WHITE, 2); });
       for(let i = 0; i < 10; i++){ const q = (f * 2 + i / 10) % 1, x = a.x + (rnd(c.seed, i) - .5) * r * 1.6, y = lerp(0, c.H, q); g.star(x, y, r * .1, P[2], WHITE); } }
   },
+  // 화이트큐레무: 얼음 덩어리가 떨어져 깨지며 붉은 불꽃이 X자로 솟음(크로스플레임의 강화판)
   '콜드플레어':{
-    hit(c){ const {g, b, f, r} = c, P = C5.ice; if(f < .25) g.orb(b.x, b.y - r * (1 - f * 4), r * .45, P);
-      else { const q = (f - .25) / .75; for(let i = 0; i < 6; i++){ const th = i * full / 6 + q; flame(g, b.x + Math.cos(th) * r * .6 * q, b.y + Math.sin(th) * r * .4 * q, r * .3 * (1 - q * .5), P, Math.sin(c.fr + i)); }
-        shards(c, b.x, b.y, r * 1.3, P, q, c.seed, 8, .3); if(q < .2) g.flash(WHITE, .14); } }
+    cast(c){ const {g, bG, f, r} = c, P = C5.ice, R = C5.redfire;
+      if(f < .35){ const q = f / .35, y = lerp(-r * 2, bG.y - r * .6, q * q);
+        g.alpha(.5, () => g.ring(bG.x, bG.y, r * (1.6 - q * .8), r * (.7 - q * .35), 1, P[2]));
+        hexagon(g, bG.x, y, r * .75 + 1, r * .75 + 1, q * 3, P[0]); hexagon(g, bG.x, y, r * .75, r * .75, q * 3, P[1]); hexagon(g, bG.x - r * .12, y - r * .12, r * .4, r * .4, q * 3, P[2]); g.px(bG.x - r * .3, y - r * .3, WHITE, 3);
+        for(let i = 0; i < 4; i++){ const th = i * full / 4 + c.fr * .4; g.star(bG.x + Math.cos(th) * r, y + Math.sin(th) * r * .6, r * .12, P[3], WHITE); }
+        return; }
+      const q = (f - .35) / .65; if(q < .18) g.flash(WHITE, .16);
+      shards(c, bG.x, bG.y - r * .4, r * 1.8, P, q, c.seed, 10, .4);
+      c.zone.forEach((z, i) => { const d = Math.hypot(z.x - bG.x, z.y - bG.y) / (r * 2.2), k = clamp(q * 2.2 - d * .7); if(k <= 0) return;
+        const s = r * .6 * Math.min(1, k) * (1 - q * .35);
+        g.poly([[z.x - r * .3, z.y + 1], [z.x - r * .1, z.y - s * 1.2], [z.x + r * .3, z.y + 1]], P[1]); // 얼음 받침
+        flame(g, z.x, z.y - r * .1, s, R, Math.sin(c.fr + i)); });
+      g.alpha(1 - q, () => { g.ring(bG.x, bG.y, r * (.6 + q * 2.2), r * (.28 + q), 2, P[2]); g.ring(bG.x, bG.y, r * (.4 + q * 1.6), r * (.18 + q * .7), 1, R[2]); }); },
+    hit(c){ const {g, b, f, r} = c; flame(g, b.x, b.y + r * .2, r * .35 * (1 - f * .5), C5.redfire, Math.sin(c.fr)); if(f < .4) g.star(b.x - r * .3, b.y - r * .3, r * .2, C5.ice[2], WHITE, C5.ice[0]); }
   },
+  // 블랙큐레무: 전기를 품은 얼음 창이 내리꽂혀 X자로 얼음 가시와 번개가 퍼짐(크로스썬더의 강화판)
   '프리즈볼트':{
-    hit(c){ const {g, a, b, f, r} = c, P = C5.ice, V = palettes.volt;
-      if(f < .4){ const q = f / .4, x = lerp(a.x, b.x, q), y = lerp(a.y, b.y, q); icicle(g, x, y, r * .7, c.ang, P); g.bolt(x - Math.cos(c.ang) * r, y - Math.sin(c.ang) * r, x, y, c.seed + c.fr, 1, V[1], WHITE, r * .2); }
-      else { const q = (f - .4) / .6; shards(c, b.x, b.y, r * 1.2, P, q, c.seed, 8, .5); for(let i = 0; i < 3; i++){ const th = c.fr + i * 2; g.bolt(b.x, b.y, b.x + Math.cos(th) * r * .8, b.y + Math.sin(th) * r * .6, c.seed + c.fr + i, 1, V[1], V[3], r * .15); } } }
+    cast(c){ const {g, bG, f, r} = c, P = C5.ice, V = palettes.volt;
+      if(f < .35){ const q = f / .35, y = lerp(-r * 2.5, bG.y - r * .4, q * q);
+        icicle(g, bG.x, y, r * 1.1, Math.PI / 2, P);
+        for(let i = 0; i < 3; i++){ const th = c.fr * 1.2 + i * 2.1; g.bolt(bG.x, y - r * .4, bG.x + Math.cos(th) * r * .9, y - r * .4 + Math.sin(th) * r * .7, c.seed + c.fr + i, 1, V[1], WHITE, r * .15); }
+        return; }
+      const q = (f - .35) / .65; if(q < .18) g.flash(V[3], .16);
+      c.zone.forEach((z, i) => { const d = Math.hypot(z.x - bG.x, z.y - bG.y) / (r * 2.2), k = clamp(q * 2.2 - d * .7); if(k <= 0) return;
+        const h = r * 1.1 * Math.min(1, k) * (q > .8 ? (1 - q) / .2 : 1), w = r * .26;
+        g.poly([[z.x - w - 1, z.y + 1], [z.x, z.y - h - 1.5], [z.x + w + 1, z.y + 1]], P[0]); g.poly([[z.x - w, z.y], [z.x, z.y - h], [z.x + w, z.y]], P[2]); g.poly([[z.x - w * .3, z.y], [z.x, z.y - h * .9], [z.x + w * .1, z.y]], WHITE); });
+      if((c.fr % 3) < 2) c.zoneB.forEach((z, i) => g.bolt(bG.x, bG.y - r * .5, z.x, z.y, c.seed + Math.floor(c.fr / 2) * 9 + i, 1, V[1], WHITE, r * .25));
+      g.alpha(1 - q, () => g.ring(bG.x, bG.y, r * (.6 + q * 2), r * (.28 + q * .9), 2, P[2])); },
+    hit(c){ const {g, b, f, r} = c; if(f < .4) g.star(b.x, b.y, r * .4, palettes.volt[2], WHITE, C5.ice[0]); }
   },
   '랜드로스 지진':{
     cast(c){ const {g, f, r, p} = c, aG = c.zc;
@@ -1558,7 +1601,8 @@ Object.assign(FX, {
       if(f < .35){ const q = f / .35; const y = lerp(-r * 2, bG.y - r * .5, q * q); g.disc(bG.x, y, r * .6 + 1, r * .6 + 1, p[0]); g.disc(bG.x, y, r * .6, r * .6, p[1]); g.disc(bG.x - r * .15, y - r * .15, r * .35, r * .35, p[2]); flame(g, bG.x, y - r * .4, r * .5, p, Math.sin(c.fr)); return; }
       const q = (f - .35) / .65; if(q < .2) g.flash(p[3], .14);
       c.zone.forEach((z, i) => { const d = Math.hypot(z.x - bG.x, z.y - bG.y) / (r * 2.2), k = clamp(q * 2 - d * .6); if(k <= 0) return; flame(g, z.x, z.y, r * .55 * (k < 1 ? k : 1) * (1 - q * .4), p, Math.sin(c.fr + i)); });
-      g.alpha(1 - q, () => g.ring(bG.x, bG.y, r * (.6 + q * 2), r * (.28 + q * .9), 2, p[2])); },
+      g.alpha(1 - q, () => g.ring(bG.x, bG.y, r * (.6 + q * 2), r * (.28 + q * .9), 2, p[2]));
+      if(c.e.hero) heroCross(c, true); },
     hit(c){ const {g, b, f, r, p} = c; flame(g, b.x, b.y + r * .2, r * .35 * (1 - f * .5), p, Math.sin(c.fr)); }
   },
   '크로스썬더':{
@@ -1566,7 +1610,8 @@ Object.assign(FX, {
       if(f < .35){ const q = f / .35, y = lerp(-r * 2, bG.y - r * .5, q * q); g.orb(bG.x, y, r * .55, p); for(let i = 0; i < 3; i++){ const th = c.fr * 1.3 + i * 2.1; g.bolt(bG.x, y, bG.x + Math.cos(th) * r * .9, y + Math.sin(th) * r * .7, c.seed + c.fr + i, 1, p[1], WHITE, r * .15); } return; }
       const q = (f - .35) / .65; if(q < .2) g.flash(p[3], .14);
       if((c.fr % 3) < 2) c.zoneB.forEach((z, i) => g.bolt(b.x, b.y, z.x, z.y, c.seed + Math.floor(c.fr / 2) * 5 + i, 2, p[1], WHITE, r * .3));
-      c.zone.forEach(z => g.alpha(1 - q, () => g.disc(z.x, z.y, r * .4, r * .18, p[3]))); },
+      c.zone.forEach(z => g.alpha(1 - q, () => g.disc(z.x, z.y, r * .4, r * .18, p[3])));
+      if(c.e.hero) heroCross(c, false); },
     hit(c){ const {g, b, f, r, p} = c; if(f < .4) g.star(b.x, b.y, r * .4, p[2], WHITE, p[0]); }
   },
   // ── 시너지·고유 효과 ──
@@ -1598,6 +1643,10 @@ Object.assign(FX, {
   '눈여겨보기':{ cast(c){ const {g, b, f, r} = c, P = palettes.gold, y = b.y - r * 1.1, open = f < .2 ? f / .2 : f > .8 ? (1 - f) / .2 : 1;
     g.oval(b.x, y, r * .4 + 1, r * .22 * open + 1, 0, P[0]); g.oval(b.x, y, r * .4, r * .22 * open, 0, '#fff8e0'); if(open > .4) g.disc(b.x, y, r * .1, r * .1, P[0]);
     g.ring(b.x, b.y, r * .7, r * .6, 1, P[2]); g.seg(b.x - r * .9, b.y, b.x - r * .5, b.y, 1, P[2]); g.seg(b.x + r * .5, b.y, b.x + r * .9, b.y, 1, P[2]); } },
+  '영웅의십자':{ cast(c){ const {g, a, f, r} = c, G = palettes.gold, k = Math.min(1, f * 1.6);
+    for(let i = 0; i < 2; i++){ const th = f * 8 + i * Math.PI, P = i ? palettes.volt : palettes.flame; g.ring(a.x, a.y, r * (1.3 - k * .5), r * (.7 - k * .25), 2, P[2], th, th + 2.2); }
+    const y = a.y - r * 1.4, s = r * .45 * k; g.seg(x0(a, -s), y - s, x0(a, s), y + s, 3, G[0]); g.seg(x0(a, s), y - s, x0(a, -s), y + s, 3, G[0]); g.seg(x0(a, -s), y - s, x0(a, s), y + s, 1, G[3]); g.seg(x0(a, s), y - s, x0(a, -s), y + s, 1, G[3]);
+    sparkles(c, a.x, a.y - r * .6, r, G, c.seed, 4); } },
   '불꽃 고조':{ cast(c){ const {g, aG, f, r} = c, P = palettes.flame; for(let i = 0; i < 4; i++){ const th = i * full / 4 + f * 3; flame(g, aG.x + Math.cos(th) * r * .5, aG.y + Math.sin(th) * r * .2, r * .2 * Math.sin(f * Math.PI), P, Math.sin(c.fr + i)); } } },
   '투지':{ cast(c){ const {g, a, f, r} = c, P = palettes.rage; for(let i = 0; i < 6; i++){ const q = (f * 2 + i / 6) % 1, x = a.x + (i - 2.5) * r * .22; g.seg(x, a.y + r * .3 - q * r, x, a.y + r * .1 - q * r, 2, i % 2 ? P[2] : P[3]); } } },
 });
@@ -1649,7 +1698,7 @@ const zoneHold = FXC.zoneHold || {};
 const streams = new Set(FXC.streams || []);
 
 // 테스트용
-export const __fxLib = {FX, painter, palettes};
+export const __fxLib = {FX, painter, palettes, indexHits};
 export function createMoveFx(layer, events, project, options){
   const {rules, rows, corners, elementOf, tempo = 1} = options;
   const host = layer.parentElement || layer;
@@ -1670,8 +1719,7 @@ export function createMoveFx(layer, events, project, options){
     const name = effectName(e), source = e.source ?? e.uid, cast = e.type === 'cast', spec = name && getSpec(name), tier = spec?.[0] || 1;
     if(cast && name){
       const count = (castCount.get(source) || 0) + 1; castCount.set(source, count);
-      const recipients = subset(hits.get(source + '|' + name) || [], e.time, e.time + .5);
-      const footprint = targetCells(e, name, count, cells, rules, recipients);
+      const footprint = castFootprint(e, name, count, cells, rules, hits.get(source + '|' + name) || []);
       if(footprint.length){
         const pre = Math.max(0, e.time - Math.max(0, lastAction.get(source) || 0, e.time - .27 * tempo));
         const polygons = footprint.map(cell => corners(cell));
