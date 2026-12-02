@@ -622,7 +622,7 @@ function paintMeter(){
   const enemy=b.npcName||state.players.find(q=>q.seat===b.seats[1-mine])?.name||'상대';
   const legend='<div class="dmg-legend">'+keys.map(([k,label])=>'<i class="'+k+'"></i>'+label).join('')+'</div>';
   document.querySelectorAll('.dmg-caption').forEach(c=>c.textContent=live?'실시간':'직전 전투');
-  put(legend+'<h3 class="dmg-side">아군</h3>'+side(mine)+'<h3 class="dmg-side foe">'+esc(enemy)+'</h3>'+side(1-mine));
+  put('<div class="meter-'+meterTab+'">'+legend+'<h3 class="dmg-side">아군</h3>'+side(mine)+'<h3 class="dmg-side foe">'+esc(enemy)+'</h3>'+side(1-mine)+'</div>');
 }
 // ---- hover tips: traits highlight their pieces, components list what they build
 const hudTip=document.createElement('div');hudTip.id='hud-tip';hudTip.hidden=true;document.body.append(hudTip);
