@@ -9,6 +9,9 @@
 //   3코스트 – area shapes, ground marks, caster wind-up.
 //   4코스트 – layered, larger, local flashes and debris.
 //   5코스트 – multi-phase, field-wide rings / tints / particle storms.
+// 기술 이펙트 라이브러리. 어떤 기술을 어떤 단계·팔레트·모양으로 그릴지는 시즌의 fx 설정(seasons/<id>/fx.mjs)이 정합니다.
+import {season} from './season.mjs';
+const FXC = season.fx || {};
 const full = Math.PI * 2;
 const lerp = (a, b, f) => a + (b - a) * f;
 const clamp = value => Math.max(0, Math.min(1, value));
@@ -43,40 +46,25 @@ const palettes = {
 };
 
 // name: [tier (= unit cost), palette]
-const specs = {
-  '씨폭탄':[1,'seed'], '핥기':[1,'mind'], '번개엄니':[1,'volt'], '할퀴기':[1,'body'], '염동력':[1,'mind'],
-  '프리즈드라이':[1,'frost'], '파워휩':[1,'leaf'], '스톤샤워':[1,'earth'], '아이언헤드':[1,'steel'], '파도타기':[1,'water'],
-  '두번차기':[2,'body'], '바크아웃':[2,'dark'], '병상첨병':[2,'ghost'], '용의파동':[2,'cosmic'], '화염방사':[2,'flame'],
-  '스파크':[2,'volt'], '독찌르기':[2,'toxic'], '독가스':[2,'toxic'], '아쿠아제트':[2,'water'], '눈사태':[2,'frost'],
-  '도깨비불':[3,'ghost'], '솔라빔':[3,'sun'], '깜짝베기':[3,'dark'], '플레어드라이브':[3,'flame'], '에어슬래시':[3,'air'],
-  '지진':[3,'earth'], '코멧펀치':[3,'steel'], '더스트슈트':[3,'toxic'], '충전':[3,'volt'], '날따름':[3,'gold'],
-  '메탈버스트':[4,'steel'], '다크홀':[4,'dark'], '파괴광선':[4,'hyper'], '역린':[4,'rage'], '역린 베기':[4,'rage'], '암석포':[4,'earth'],
-  '리프블레이드':[4,'leaf'], '고드름침':[4,'frost'], '스피드스타':[4,'gold'], '불꽃엄니':[4,'flame'], '번개':[4,'volt'],
-  '전광석화':[1,'air'], '모래지옥':[2,'earth'], '미러코트':[4,'mind'], '신비의힘':[4,'mind'], '시간의포효':[5,'time'], '공간절단':[5,'space'], '새도클로':[5,'ghost'], '섀도다이브':[5,'dark'],
-  '매지컬리프':[5,'leaf'], '시드플레어':[5,'sun'], '마그마스톰':[5,'flame'], '심판의뭉치':[5,'gold'],
-  // Trait effects
-  '풀의 축복':[2,'leaf'], '싸라기눈':[3,'frost'], '대지의 힘':[3,'earth'], '연쇄 전기':[2,'volt'], '후방 침투':[2,'dark'],
-  // 5-cost 3★ ultimates
-  '공간절단':[5,'space'], '공간절단 베기':[5,'space'], '시간 정지':[5,'time'], '시간 붕괴':[5,'time'], '고스트홀':[5,'ghost'], '고스트홀 흡수':[5,'ghost'],
-  '승천':[5,'gold'], '광배':[5,'gold'], '감사의 꽃':[5,'bloom'], '대폭발':[5,'flame'], '대폭발 처치':[5,'flame']
-};
-const alias = {'섀도클로':'새도클로','잎날':'리프블레이드','심판의뭉치기':'심판의뭉치'};
+const specs = FXC.specs || {};
+const alias = FXC.alias || {};
 const getSpec = name => specs[alias[name] || name];
 export const moveEffectNames = Object.freeze(Object.keys(specs));
 export function effectName(e){
   return [e.move, e.skillName, e.action].find(name => name && getSpec(name)) || null;
 }
 
-const enemySide = ['시간의포효','매지컬리프'];
-const onLine = ['염동력','아쿠아제트','솔라빔','에어슬래시'];
-const cones = {'역린 베기':2,'파도타기':3,'바크아웃':3,'깜짝베기':2,'새도클로':2,'섀도다이브':3};
-const disks = {'씨폭탄':1,'플레어드라이브':1,'더스트슈트':1,'암석포':1,'시드플레어':1,'지진':2,'도깨비불':2,'날따름':2,'마그마스톰':2};
-const material = {불꽃:'flame',풀:'leaf',전기:'volt',강철:'steel',얼음:'frost',고스트:'ghost',악:'dark',드래곤:'cosmic',땅:'earth',노말:'body'};
+const enemySide = FXC.enemySide || [];
+const onLine = FXC.onLine || [];
+const cones = FXC.cones || {};
+const disks = FXC.disks || {};
+const material = FXC.material || {};
+const rowMoves = FXC.rowMoves || {}, cycleDisks = FXC.cycleDisks || {};
 const keyCell = p => p.x + ',' + p.y;
 
 // Affected ground is derived from the same hex geometry used by the simulator.
 // Enemy-only global abilities highlight actual recipients, including enemies who crossed mid-field.
-const fieldMoves = ['싸라기눈','대지의 힘','시간 정지','고스트홀'];
+const fieldMoves = FXC.fieldMoves || [];
 export function targetCells(e, name, casts, board, rules, hits = []){
   // Trait field effects play across the whole board.
   if(fieldMoves.includes(name)) return board;
@@ -90,8 +78,8 @@ export function targetCells(e, name, casts, board, rules, hits = []){
     return line;
   }
   if(cones[name]) return rules.cone(e.from, e.to, board, cones[name]).filter(p => keyCell(p) !== keyCell(e.from));
-  if(name === '스톤샤워') return board.filter(p => p.y === e.to.y && Math.abs(p.x - e.to.x) <= 1);
-  const radius = name === '번개' ? (casts % 3 === 0 ? 2 : 1) : disks[name];
+  if(rowMoves[name]) return board.filter(p => p.y === e.to.y && Math.abs(p.x - e.to.x) <= rowMoves[name]);
+  const cycle = cycleDisks[name], radius = cycle ? (casts % cycle[0] === 0 ? cycle[1] : cycle[2]) : disks[name];
   if(radius) return board.filter(p => rules.hexDistance(p, e.to) <= radius);
   return [e.to];
 }
@@ -1187,7 +1175,7 @@ function chargeGlint(c){ if(c.tier >= 3 && c.f < .55) converge(c, c.a.x, c.a.y, 
 function basicFlight(c){
   const {g, a, b, f, r, p, ang} = c, x = lerp(a.x, b.x, f), y = lerp(a.y, b.y, f);
   if(c.e.action === '연쇄 전기'){ const k = Math.max(0, f - .4); g.bolt(lerp(a.x, b.x, k), lerp(a.y, b.y, k), x, y, c.seed + c.fr, 1, palettes.volt[1], WHITE, r * .15); g.star(x, y, r * .16, palettes.volt[3], WHITE); return; }
-  if(c.unitId === '글레이시아'){ FX['고드름침'].flight(c); return; }
+  const own = FXC.attackFx?.[c.unitId]; if(own && FX[own]?.flight){ FX[own].flight(c); return; }
   if(c.e.kind === 'magic'){
     for(let i = 1; i <= 3; i++){ const k = Math.max(0, f - i * .07); g.px(lerp(a.x, b.x, k), lerp(a.y, b.y, k), i === 1 ? p[2] : p[1], 4 - i); }
     g.orb(x, y, r * .12, p); return;
@@ -1205,7 +1193,7 @@ function basicHit(c){
   else for(let i = 0; i < 4; i++){ const th = i * full / 4 + Math.PI / 4, d = r * (.15 + f * .35); g.px(b.x + Math.cos(th) * d, b.y + Math.sin(th) * d, p[3], 2); }
 }
 function healFx(c){
-  const {g, b, f, r} = c, ghost = c.e.move === '고스트', p = ghost ? palettes.ghost : palettes.heal;
+  const {g, b, f, r} = c, ghost = FXC.healStyles?.[c.e.move] === 'ghost', p = ghost ? palettes.ghost : palettes.heal;
   if(ghost) for(let i = 0; i < 3; i++){ const q = (f + i / 3) % 1, x = b.x + Math.sin(q * 6 + i * 2) * r * .35, y = b.y + r * .3 - q * r * 1.1; g.alpha(1 - q, () => { g.disc(x, y, r * .1, r * .13, p[1]); g.disc(x, y - r * .03, r * .06, r * .08, p[3]); }); }
   for(let i = 0; i < 4; i++){ const q = (f * 1.2 + i / 4) % 1, x = b.x + (rnd(c.seed, i) - .5) * r * .9, y = b.y + r * .2 - q * r * .9, s = Math.max(1, Math.round(r * .07));
     g.rect(x - s * 2, y - s * .5, s * 4, s, p[0]); g.rect(x - s * .5, y - s * 2, s, s * 4, p[0]); g.rect(x - s * 1.5, y, s * 3, Math.max(1, s - 1) || 1, p[2]); g.rect(x, y - s * 1.5, Math.max(1, s - 1) || 1, s * 3, p[2]); }
@@ -1214,9 +1202,9 @@ function healFx(c){
 
 const castSpan = [.42, .5, .62, .78, 1.0];
 const hitSpan = [.36, .42, .5, .58, .72];
-const special = {'공간절단':.8, '공간절단 베기':.45, '시간 정지':2.4, '시간 붕괴':1.1, '고스트홀':3.3, '고스트홀 흡수':.75, '승천':1.3, '광배':1.3, '감사의 꽃':1.2, '대폭발':1.1, '대폭발 처치':.85, '마그마스톰':2.75, '섀도다이브':1.22, '시간의포효':1.25, '매지컬리프':1.25, '도깨비불':.95, '풀의 축복':1.15, '싸라기눈':1.45, '대지의 힘':1.05, '후방 침투':.8};
-const zoneHold = {'마그마스톰':2.75, '섀도다이브':1.22, '싸라기눈':1.8, '대지의 힘':1.3, '시간 정지':2.5, '고스트홀':3.4};
-const streams = new Set(['화염방사','용의파동','파괴광선','충전']);
+const special = FXC.special || {};
+const zoneHold = FXC.zoneHold || {};
+const streams = new Set(FXC.streams || []);
 
 export function createMoveFx(layer, events, project, options){
   const {rules, rows, corners, elementOf, tempo = 1} = options;

@@ -1,9 +1,11 @@
-// Eevee is one shop unit that evolves into whichever of its forms' main traits is the most
+// Adaptive unit (4세대: 이브이) is one shop unit that evolves into whichever of its forms' main traits is the most
 // activated on the board (Eevee counted), like Set 10 Akali. With none active it keeps its last form.
 import {allUnits, traits} from './data.mjs';
+import {season} from './season.mjs';
 
-export const EEVEE = '이브이';
-export const EEVEE_FORMS = [['리피아', '풀'], ['글레이시아', '얼음']];
+// 시즌 설정 adaptive: {base: 변신하는 기물 id, forms: [[폼 기물 id, 기준 시너지], ...]}. 없으면 이 규칙은 꺼집니다.
+export const EEVEE = season.adaptive?.base ?? null;
+export const EEVEE_FORMS = season.adaptive?.forms ?? [];
 const thresholds = Object.fromEntries(traits.map(t => [t.name, t.thresholds]));
 const byId = new Map(allUnits.map(u => [u.id, u]));
 

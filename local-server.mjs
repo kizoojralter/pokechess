@@ -10,6 +10,8 @@ import {speciesAt} from './evolution.mjs';
 import {syncEevee, unitOf, unitId, eeveeForm, EEVEE} from './eevee.mjs';
 import {bases} from './unit-bases.mjs';
 import {unitPower} from './ai-power.mjs';
+import {season} from './season.mjs';
+const ANCHOR = season.anchorTile || null;
 
 const byId = new Map(allUnits.map(u => [u.id, u]));
 const E = economy;
@@ -20,7 +22,6 @@ const pick = list => list[rnd(list.length)];
 const shuffle = list => { const a = list.slice(); for(let i = a.length - 1; i > 0; i--){ const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const clone = v => structuredClone(v);
 const AI_NAMES = ['유채','도라','하늘','민트','보리','이슬','솔','라벤더','단비','모래','초롱','바람'];
-const BABY = units.filter(u => u.traits.includes('베이비친구'));
 export const TOOLS = ['재조합기', '자석제거기'];
 const finished = recipes.map(r => r.name);
 
@@ -114,15 +115,7 @@ function onUpgrade(room, p, keep, receipt){
   p.mergeSeq++;
   p.mergeEvents.push({...receipt, seq:p.mergeSeq});
   if(p.mergeEvents.length > 12) p.mergeEvents.shift();
-  // 베이비친구: a promoted baby friend brings another baby friend to the bench.
-  if(byId.get(keep.id)?.traits.includes('베이비친구')){
-    const active = getTraitCounts(p.board, p.training)['베이비친구'] || 0;
-    if(active >= 2){
-      const maxCost = Math.min(4, active), free = p.bench.indexOf(null);
-      const options = BABY.filter(u => u.id !== keep.id && u.cost <= maxCost && room.pool[u.id] > 0);
-      for(let k = 0; k < 1; k++){ const slot = p.bench.indexOf(null), opts = options.filter(u => room.pool[u.id] > 0); if(slot < 0 || !opts.length) break; const u = pick(opts); room.pool[u.id]--; p.bench[slot] = piece(u.id); }
-    }
-  }
+  season.onUpgrade?.({room, p, keep, units, getTraitCounts, pick, piece});
 }
 function sellPiece(room, unit){ if(unit) room.pool[unit.id] = (room.pool[unit.id] || 0) + copiesOf(unit); }
 // Copies bought during combat join the roster once the fight is over.
@@ -1121,8 +1114,8 @@ function aiBoard(room, p){
   for(const u of tanks) board[take(frontCenter) ?? take(secondRow)] = u;
   for(const u of melee) board[take([1, 5, 0, 6, 2, 4, 3]) ?? take(secondRow)] = u;
   for(const u of ranged) board[take(backSlots) ?? take(secondRow)] = u;
-  const grass = chosen.filter(u => unitOf(u).traits.includes('풀')).sort((a, b) => power(b) - power(a))[0];
-  if(grass){ const at = board.indexOf(grass); [board[3], board[at]] = [grass, board[3]]; }
+  const grass = ANCHOR && chosen.filter(u => unitOf(u).traits.includes(ANCHOR.trait)).sort((a, b) => power(b) - power(a))[0];
+  if(grass){ const at = board.indexOf(grass); [board[ANCHOR.slot], board[at]] = [grass, board[ANCHOR.slot]]; }
   let k = 0; for(const u of all) if(!chosen.includes(u)) bench[k++] = u;
   p.board = board; p.bench = bench;
 }
@@ -1144,10 +1137,11 @@ function placeV2(p, chosen, board){
   for(const u of melee) board[take([2, 4, 1, 5, 3, 0, 6]) ?? take([9, 11, 10, 8, 12]) ?? any()] = u;
   for(const u of mid) board[(range(u) >= 3 ? take([16, 18, 17, 15, 19]) : take([9, 11, 10, 8, 12])) ?? take([16, 18, 17]) ?? any()] = u;
   for(const u of back) board[take(u === carry ? corner : u === second ? [corner[1], corner[0]] : [22, 26, 23, 25, 24, 15, 19]) ?? take([22, 26, 23, 25, 24]) ?? any()] = u;
-  if((getTraitCounts(chosen, p.training)['풀'] || 0) >= (traitTable.get('풀') || [2])[0]){
-    const grass = chosen.filter(u => unitOf(u).traits.includes('풀') && u !== carry && u !== second)
+  if(ANCHOR && (getTraitCounts(chosen, p.training)[ANCHOR.trait] || 0) >= (traitTable.get(ANCHOR.trait) || [2])[0]){
+    const grass = chosen.filter(u => unitOf(u).traits.includes(ANCHOR.trait) && u !== carry && u !== second)
       .sort((a, b) => (role(b) === 'tank') - (role(a) === 'tank') || (range(a) - range(b)) || power(b) - power(a))[0];
-    if(grass && board[3] !== grass){ const at = board.indexOf(grass), there = board[3]; board[3] = grass; board[at] = there; }
+    const at3 = ANCHOR.slot;
+    if(grass && board[at3] !== grass){ const at = board.indexOf(grass), there = board[at3]; board[at3] = grass; board[at] = there; }
   }
 }
 

@@ -38,8 +38,9 @@ export function validateBalance(input){
     if(Object.keys(row).some(k=>!expectedKeys.includes(k)))throw Error(id+'에 알 수 없는 필드가 있습니다.');
     for(const [key,[label,min,max,integer]] of Object.entries(fields))result[key]=numeric(row[key],id+' '+label,min,max,integer);
     if(result.pp>result.maxPp)throw Error(id+'의 시작 PP가 최대 PP를 넘습니다.');
-    if(result.speed===0&&id!=='아르세우스')throw Error(id+'의 공격 속도는 0보다 커야 합니다.');
-    if(id==='아르세우스'&&result.speed!==0)throw Error('아르세우스는 기본 공격이 없어 공격 속도가 0입니다.');
+    const noAttack=immutableDefaults[id].speed===0; // 기본 공격이 없는 기물(4세대: 아르세우스)
+    if(result.speed===0&&!noAttack)throw Error(id+'의 공격 속도는 0보다 커야 합니다.');
+    if(noAttack&&result.speed!==0)throw Error(id+'은(는) 기본 공격이 없어 공격 속도가 0입니다.');
     if(!Object.hasOwn(shapes,row.shape))throw Error(id+'의 효과 모양이 잘못되었습니다.');
     result.shape=row.shape;
     result.spellBudget=triple(row.spellBudget,id+' 기술 위력',.0001,1000000);

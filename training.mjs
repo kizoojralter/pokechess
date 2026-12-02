@@ -1,8 +1,9 @@
 import {allUnits as units,traits} from './data.mjs';
 import {unitId} from './eevee.mjs';
+import {season} from './season.mjs';
 
 const byId=new Map(units.map(unit=>[unit.id,unit]));
-const eligible=new Set(traits.filter(t=>!['깨어진세계','영원한화원'].includes(t.name)).map(t=>t.name));
+const eligible=new Set(traits.filter(t=>!(season.untrainableTraits||[]).includes(t.name)).map(t=>t.name));
 const maxTraining=3;
 export const trainingRounds=Object.freeze([5,13,20]);
 

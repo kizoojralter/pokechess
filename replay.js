@@ -6,6 +6,8 @@ import {createMoveFx} from './move-fx.js';
 import {castLine, cone, hexDistance} from './combat.mjs';
 import {arenaPoint,arenaGrid,arenaCorners} from './arena-space.js';
 import {units as catalog,components} from './data.mjs';
+import {season} from './season.mjs';
+const FXC=season.fx||{};
 const elementById = new Map(catalog.map(u=>[u.id,u.traits[0]]));
 const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 const mix = (a, b, t) => a + (b - a) * t;
@@ -104,11 +106,11 @@ function position(track,t,rows,flipped,reduce) {
   const f=reduce?1:clamp((t-event.time)/dur), s=f*f*(3-2*f);
   // 후방 침투: an assassin's leap over the fight, arcing high above the board.
   // 승천 (3★ 아르세우스): rises off the top of the board, then descends onto the centre.
-  const lift=event.action==='후방 침투'?Math.sin(f*Math.PI)*16:event.action==='승천'?Math.sin(f*Math.PI)*140:0;
+  const lift=Math.sin(f*Math.PI)*(FXC.moveLift?.[event.action]||0);
   return {x:mix(a.x,b.x,s),y:mix(a.y,b.y,s)-lift};
 }
-const quietCasts=new Set(['공간절단 베기','고스트홀 흡수','대폭발 처치','광배','시간 붕괴','대폭발','풀의 축복','싸라기눈','대지의 힘']);
-const quietTicks=new Set(['불태우기','상처','화염구슬','울퉁불퉁멧 반사','방진고글']);
+const quietCasts=new Set(FXC.quietCasts||[]);
+const quietTicks=new Set(['불태우기','화염구슬','울퉁불퉁멧 반사','방진고글',...(FXC.quietTicks||[])]);
 function buildEffect(event) {
   const type=category(event); let node;
   // Periodic ticks (burn, bleed, dots, reflect) don't get floating numbers: they would flood the field.
@@ -223,7 +225,7 @@ export function mountReplay(container, battle, options={}) {
       n.status.textContent=status;
       for(const k of ['stun','root','airborne','burn','weaken','bleed','unstoppable','invulnerable','timestop'])n.wrap.classList.toggle('cc-'+k,states.includes(k));
       const form=state.form&&state.form!==state.id?state.form:'';
-      const formPath=form==='오리진폼'&&state.id==='기라티나'?'기라티나-오리진':form==='스카이폼'&&state.id==='쉐이미'?'쉐이미-스카이':null;
+      const formPath=season.formSprites?.[state.id+':'+form]||null;
       const spritePath=formPath?asset('assets/forms/'+formPath+'.png',state.id):n.species.sprite;
       const displayName=n.species.name+(form?' · '+form:'');
       if(n.sprite.dataset.formKey!==spritePath){

@@ -5,6 +5,7 @@
 // same connection, so a guest cannot act for another seat.
 import {handle} from './local-server.mjs';
 import {setRelay} from './offline.mjs';
+import {seasonId, SEASONS} from './season.mjs';
 
 const PREFIX = 'pokechess-v1-';
 const TIMEOUT = 9000;
@@ -52,7 +53,9 @@ export async function hostRoom(code, password){
       if(msg.path === 'join'){
         if(String(d.code || '').toUpperCase() !== code) return reply({status:404, body:{error:'방을 찾지 못했습니다.'}});
         if(password && String(d.password || '') !== password) return reply({status:403, body:{error:'비밀번호가 맞지 않습니다.'}});
-        delete d.password; delete d.private;
+        // 같은 시즌끼리만: 기물·시너지 표가 다르면 화면과 계산이 어긋납니다.
+        if(d.season && d.season !== seasonId) return reply({status:409, body:{error:'방장은 '+(SEASONS.find(s => s.id === seasonId)?.name || seasonId)+' 시즌입니다. 로비에서 시즌을 바꾼 뒤 다시 입장하세요.'}});
+        delete d.password; delete d.private; delete d.season;
         const r = handle('join', d);
         if(r.status === 200 && r.body?.token) tokens.add(r.body.token);
         return reply(r);

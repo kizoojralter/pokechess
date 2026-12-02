@@ -12,15 +12,17 @@ import {speciesAt} from './evolution.mjs';
 import {arenaPoint,arenaGrid,localCell} from './arena-space.js';
 import {installArenaDrag} from './arena-input.js';
 import {units,allUnits,components,recipes,traits} from './data.mjs';
-import {unitId,EEVEE_FORMS} from './eevee.mjs';
+import {unitId,EEVEE,EEVEE_FORMS} from './eevee.mjs';
+import {season,seasonId,SEASONS,switchSeason} from './season.mjs';
 import {getUnitStats,skillFormula,getStarProgression,getTeamStats} from './combat.mjs';
 import {itemNotes,traitNotes,traitTiers} from './effects.mjs';
 import {mountReplay} from './replay.js';
 const byId=new Map(allUnits.map(u=>[u.id,u]));
 const $=s=>document.querySelector(s), app=$('#app'),dialog=$('#dialog');
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const tone={풀:'#9ed496',불꽃:'#fc996e',전기:'#e8cb70',강철:'#99c5d0',노말:'#c7b9a7',악:'#a19bb5',고스트:'#bc9bd0',땅:'#c5a278',얼음:'#98d6da',드래곤:'#a4a4e2'};
-const featured=['토대부기','초염몽','엠페르트','렌트라','한카리아스'];
+const tone=season.traitColors||{};
+const featured=season.featured||[];
+const ANCHOR=season.anchorTile||null;
 const coin='<span class="coin" aria-label="골드">◉</span>';
 let inspectFull=false;
 let mode='quick',state=null,session=null,selection=null,itemSel=null,busy=false,polling=false,timer=null,lastRendered='',now=Date.now(),clockOffset=0;
@@ -101,13 +103,15 @@ function dex(){
 function guide(){modal('플레이 가이드','<div class="guides">'+[['매칭','빠른 매칭은 AI 트레이너 3명과 바로 시작합니다. 경기는 이 브라우저 안에서 진행되며, 포켓몬 그림은 상단의 그림 팩 버튼으로 불러올 수 있습니다.'],['구매와 배치','준비 단계에서 상점의 포켓몬을 선택해 구매하세요. 대기석의 포켓몬을 누른 뒤 전장의 빈 칸을 눌러 배치합니다. 레벨만큼 출전할 수 있습니다. 기물을 끌면 상점 전체가 판매 영역으로 바뀝니다. 표시된 가격을 확인한 뒤 놓거나, 기물을 선택하고 대기석의 판매 버튼을 누르세요.'],['승급과 시너지','같은 별 등급과 계열의 포켓몬 세 마리가 모이면 자동 승급합니다. 3단 진화 계열은 각 별에서 진화하고, 2단 진화 계열은 2성에 진화한 뒤 3성에도 그 모습을 유지합니다. 진화가 없는 기물도 승급하면 능력치가 성장합니다. 이브이는 전장의 풀·얼음 중 더 많이 활성화된 시너지에 맞춰 리피아나 글레이시아로 진화합니다. 서로 다른 포켓몬이 같은 속성이나 특성을 공유하면 시너지가 활성화됩니다.'],['아이템','소지품에서 재료 두 개를 차례로 선택해 조합하거나, 재료를 선택한 뒤 포켓몬을 눌러 장착하세요.'],['단축키','D 상점 새로고침 · F 경험치 구매 · E 선택하거나 가리킨 포켓몬 판매 · W 출전 또는 대기석 복귀 · Q / R 정찰 · Space 내 전장 · Esc 선택 해제. 마우스 오른쪽 버튼으로 상세 정보를 볼 수 있습니다.'],['자동 전투','시간이 끝나거나 모두 준비하면 자동으로 전투를 시작합니다. 패배(무승부 포함) 시 스테이지 기본 피해(2단계 2 · 3단계 6 · 4단계 7 · 5단계 10 · 6단계 12 · 7단계 17)에 살아남은 상대 기물 수만큼 트레이너 체력(100)이 감소하며, 마지막까지 살아남으면 승리합니다.']].map(([h,p])=>'<article><h3>'+h+'</h3><p>'+p+'</p></article>').join('')+'</div>')}
 function itemBook(){modal('아이템 조합','<div class="dex-filter"><select id="matfilter" aria-label="조합 재료"><option value="">모든 재료</option>'+components.map(c=>'<option value="'+esc(c)+'">'+esc(materials[c]?.[1]||c)+'</option>').join('')+'</select></div><div id="recipe-list"></div>');const filter=()=>{$('#recipe-list').innerHTML=recipes.filter(r=>!$('#matfilter').value||[r.a,r.b].includes($('#matfilter').value)).map(r=>'<div class="recipe">'+itemIcon(r.name)+'<strong>'+esc(r.name)+'</strong>　'+esc(materials[r.a]?.[1]||r.a)+' + '+esc(materials[r.b]?.[1]||r.b)+'<small>'+esc(r.description)+'</small><small class="formula">'+esc(noteText(itemNotes[r.name]))+'</small></div>').join('')};filter();$('#matfilter').onchange=filter}
 function top(eyebrow,title){return '<section class="pagehead"><div class="eyebrow">'+eyebrow+'</div><h1>'+title+'</h1></section>'}
-function stage(){return '<section class="stage panel"><div class="view"><span class="area-label">SINNOH FIELD</span>'+[['렌트라',31,69],['루카리오',69,53],['토대부기',48,72]].map(([id,x,y])=>'<img class="arena-mon" alt="" src="'+src(id)+'" style="left:'+x+'%;top:'+y+'%">').join('')+'</div><div class="stage-info"><div><h2>신오 배틀 아레나</h2><p>4세대 포켓몬으로 펼치는 4인 오토체스</p></div><b>4인 대전</b></div></section>'}
+function stage(){return '<section class="stage panel"><div class="view"><span class="area-label">'+esc(season.fieldLabel||'')+'</span>'+(season.lobbyMons||[]).map(([id,x,y])=>'<img class="arena-mon" alt="" src="'+src(id)+'" style="left:'+x+'%;top:'+y+'%">').join('')+'</div><div class="stage-info"><div><h2>'+esc(season.title)+'</h2><p>'+esc(season.tagline||'')+'</p></div><b>4인 대전</b></div></section>'}
+// 로비 시즌 선택: 바꾸면 그 시즌으로 다시 불러옵니다. 온라인 방은 방장과 같은 시즌이어야 들어갈 수 있습니다.
+function seasonPicker(){return '<label class="field season-field">시즌<select id="season-pick" aria-label="시즌 선택"'+(SEASONS.length<2?' disabled':'')+'>'+SEASONS.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===seasonId?' selected':'')+'>'+esc(x.name)+'</option>').join('')+'</select></label>'}
 function renderHome(){
   const resume=savedRoom
     ?'<section class="panel match"><h2>이전 대전</h2><p class="match-note">방 코드 <b>'+esc(savedRoom.code)+'</b> · 이 탭에서 참가한 방입니다.</p><button id="resume" class="primary">'+(savedRoom.phase==='ended'?'최종 순위 보기':'이전 방 이어하기')+'</button><button class="secondary" id="discard-room">'+(savedRoom.phase==='ended'?'새 대전 선택':'이전 방 나가고 새 대전 선택')+'</button></section>'
     :'';
   const note={quick:'대전 찾기를 누르면 AI 트레이너 3명과 바로 경기를 시작합니다.',create:netAvailable()?'온라인 방을 만듭니다. 방 코드와 비밀번호를 친구에게 알려 주세요. 경기 시작을 누르면 빈자리에 AI가 참가합니다. 방장이 창을 닫으면 경기가 끝납니다.':'이 기기에서만 쓰는 방입니다. 친구와 함께하는 온라인 방은 깃허브 페이지 버전에서 열 수 있습니다.',code:netAvailable()?'친구에게 받은 방 코드와 비밀번호를 입력하세요.':'온라인 방 입장은 깃허브 페이지 버전에서 할 수 있습니다. 여기서는 이 탭에서 만든 방 코드로만 입장합니다.'};
-  const options='<section class="panel match"><h2>대전 참가</h2><div class="switch">'+[['quick','빠른 매칭'],['create','방 만들기'],['code','코드 입장']].map(([k,n])=>'<button data-mode="'+k+'" class="'+(k===mode?'on':'')+'">'+n+'</button>').join('')+'</div><label class="field">트레이너 이름<input maxlength="16" id="nick" autocomplete="nickname" placeholder="닉네임 입력" value="'+esc(nickname)+'"></label>'+(mode==='code'?'<label class="field">초대 코드<input id="code" placeholder="방 코드 입력" maxlength="6" value="'+esc(roomCode)+'"></label>':'')+((mode==='code'||mode==='create')&&netAvailable()?'<label class="field">비밀번호'+(mode==='create'?' (선택)':'')+'<input id="roompw" type="password" maxlength="20" autocomplete="off" placeholder="'+(mode==='create'?'비워 두면 코드만으로 입장':'방 비밀번호')+'"></label>':'')+'<button id="join" class="primary">'+({quick:'대전 찾기',create:'초대방 만들기',code:'대기실 입장'})[mode]+'</button><p class="match-note">'+note[mode]+'</p></section>';
+  const options='<section class="panel match"><h2>대전 참가</h2><div class="switch">'+[['quick','빠른 매칭'],['create','방 만들기'],['code','코드 입장']].map(([k,n])=>'<button data-mode="'+k+'" class="'+(k===mode?'on':'')+'">'+n+'</button>').join('')+'</div>'+seasonPicker()+'<label class="field">트레이너 이름<input maxlength="16" id="nick" autocomplete="nickname" placeholder="닉네임 입력" value="'+esc(nickname)+'"></label>'+(mode==='code'?'<label class="field">초대 코드<input id="code" placeholder="방 코드 입력" maxlength="6" value="'+esc(roomCode)+'"></label>':'')+((mode==='code'||mode==='create')&&netAvailable()?'<label class="field">비밀번호'+(mode==='create'?' (선택)':'')+'<input id="roompw" type="password" maxlength="20" autocomplete="off" placeholder="'+(mode==='create'?'비워 두면 코드만으로 입장':'방 비밀번호')+'"></label>':'')+'<button id="join" class="primary">'+({quick:'대전 찾기',create:'초대방 만들기',code:'대기실 입장'})[mode]+'</button><p class="match-note">'+note[mode]+'</p></section>';
   app.innerHTML=top('BATTLE LOBBY','대전 로비')+'<div class="lobbygrid">'+stage()+(resume||options)+'</div><div class="section-head"><h2>참전 포켓몬</h2><button class="text-btn" data-nav="dex">전체 도감 보기　›</button></div><div class="roster">'+featured.map(x=>card(x)).join('')+'</div>';
 }
 function waitRoom(){
@@ -135,7 +139,7 @@ function ownArena(){return viewed().seat===state.me}
 function editable(){const p=myPlayer();return state.phase==='prep'&&p.hp>0&&!p.ready}
 function commerceOpen(){return editable()||(state.phase==='combat'&&myPlayer().hp>0)}
 function canSell(zone){return editable()||(zone==='bench'&&commerceOpen())}
-const TRAIT_ICON_ALIAS={부서트리기:'물어뜯기'};
+const TRAIT_ICON_ALIAS=season.traitIconAlias||{};
 function traitIcon(name){return '<img class="trait-icon" src="'+esc(asset('assets/traits/'+(TRAIT_ICON_ALIAS[name]||name)+'.png'))+'" alt="">'}
 function itemIcon(name){const mat=materials[name];return mat?'<img class="material-icon" src="'+esc(asset('assets/components/'+name+'.png'))+'" title="'+esc(mat[1])+'" alt="">':'<img class="item-icon" src="'+esc(asset('assets/items/'+name+'.png'))+'" alt="">'}
 function noteText(n){return Array.isArray(n)?n.join(' · '):typeof n==='string'?n:''}
@@ -166,7 +170,7 @@ function traitBody(name,row,compact=false){
   const count=row?.count||0,level=row?.level||0;
   const tiers=t.thresholds.map((v,i)=>'<li class="'+(i===level-1?'cur':i<level?'on':'')+'"><b>('+v+')</b><span>'+esc(ui.tiers[i]||'')+'</span></li>').join('');
   const deployed=new Set(),owned=new Set();
-  if(state&&['prep','combat'].includes(state.phase)){for(const u of viewed().board.filter(Boolean))deployed.add(unitId(u));for(const u of [...viewed().board,...viewed().bench].filter(Boolean)){owned.add(unitId(u));if(u.id==='이브이')for(const [f] of EEVEE_FORMS)owned.add(f)}}
+  if(state&&['prep','combat'].includes(state.phase)){for(const u of viewed().board.filter(Boolean))deployed.add(unitId(u));for(const u of [...viewed().board,...viewed().bench].filter(Boolean)){owned.add(unitId(u));if(u.id===EEVEE)for(const [f] of EEVEE_FORMS)owned.add(f)}}
   const roster=allUnits.filter(u=>u.traits.includes(name)).sort((a,b)=>a.cost-b.cost);
   return '<p class="trait-summary">'+esc(ui.summary)+'</p><ol class="trait-tiers">'+tiers+'</ol>'+
     '<div class="trait-roster">'+roster.map(u=>'<button class="trait-unit '+(deployed.has(u.id)?'on':owned.has(u.id)?'own':'')+'" '+(compact?'':'data-unit="'+esc(u.id)+'"')+' style="--tier:'+rarity[u.cost]+'" title="'+esc(speciesAt(u.id,1).name+' · '+u.cost+'코스트')+'">'+picture(u.id,'tip-art')+'<small>'+esc(speciesAt(u.id,1).name)+'</small></button>').join('')+'</div>';
@@ -275,7 +279,7 @@ function pieceCell(zone,index,p,display) {
   const name=p?'<span class="piece-name">'+esc(monName(p))+'</span>':'';
   const content=board?portrait+stars+equipment+name:'<span class="bench-badges">'+stars+equipment+'</span>'+portrait+name;
   const ready=mine&&p&&p.star===1&&readyIds.has(p.id);
-  return '<button class="tile '+zone+'-tile '+(p?'unit-on ':'')+(ready?'merge-ready ':'')+(chosen?'selected ':'')+(board&&index===3?'grass-tile':'')+'" style="'+style+'" data-zone="'+zone+'" data-slot="'+index+'" data-seat="'+display.seat+'" '+(p&&mine&&canSell(zone)?'draggable="true"':'')+' aria-label="'+esc(label)+'" title="'+esc(u?monName(p)+' · '+u.skill:label)+'">'+content+'</button>';
+  return '<button class="tile '+zone+'-tile '+(p?'unit-on ':'')+(ready?'merge-ready ':'')+(chosen?'selected ':'')+(board&&index===ANCHOR?.slot?'grass-tile':'')+'" style="'+style+'" data-zone="'+zone+'" data-slot="'+index+'" data-seat="'+display.seat+'" '+(p&&mine&&canSell(zone)?'draggable="true"':'')+' aria-label="'+esc(label)+'" title="'+esc(u?monName(p)+' · '+u.skill:label)+'">'+content+'</button>';
 }
 function synergyPane(p){
   const rows=traitCount(p);
@@ -401,13 +405,13 @@ function orbLayer(display){
   }).join('');
 }
 // The grass hex only lights up while 풀 is active for that side (like TFT's trait-marked hexes).
-const GRASS_SHARE=[0,10,15,22,30];
-function grassLevel(p){return p?traitCount(p).find(t=>t.name==='풀')?.level||0:0}
+const GRASS_SHARE=ANCHOR?.share||[];
+function grassLevel(p){return p&&ANCHOR?traitCount(p).find(t=>t.name===ANCHOR.trait)?.level||0:0}
 function grassMarks(display,rival,prep){
   const mark=(p,away)=>{
     const lv=grassLevel(p);if(!lv)return '';
-    const pt=arenaPoint(localCell(3,away)),holder=p.board[3],ok=holder&&byId.get(unitId(holder))?.traits.includes('풀');
-    const text=ok?GRASS_SHARE[lv]+'%':(prep&&!away?'풀 포켓몬을 올리세요':'풀 칸 비어 있음');
+    const pt=arenaPoint(localCell(ANCHOR.slot,away)),holder=p.board[ANCHOR.slot],ok=holder&&byId.get(unitId(holder))?.traits.includes(ANCHOR.trait);
+    const text=ok?GRASS_SHARE[lv]+'%':(prep&&!away?ANCHOR.hintPrep:ANCHOR.hintEmpty);
     return '<span class="grass-mark '+(away?'away ':'')+(ok?'':'empty')+'" style="left:'+pt.x+'%;top:'+pt.y+'%"><i></i><b>'+esc(text)+'</b></span>';
   };
   return mark(display,false)+(rival?mark(rival,true):'');
@@ -858,7 +862,7 @@ async function join(){if(busy)return;nickname=$('#nick').value.trim();if(mode===
   busy=true;$('#join').disabled=true;
   try{
     if(online&&mode==='code'){toast('방장에게 연결하는 중…');await joinRoom(roomCode)}else closeNet();
-    const d=await req('join',{name:nickname||'트레이너',...(mode==='create'?{private:true}:{}),...(mode==='code'?{code:roomCode,password}:{})});
+    const d=await req('join',{name:nickname||'트레이너',season:seasonId,...(mode==='create'?{private:true}:{}),...(mode==='code'?{code:roomCode,password}:{})});
     if(online&&mode==='create'){toast('온라인 방을 여는 중…');await hostRoom(d.code,password);roomPassword=password}
     localStorage.setItem('poke-name',nickname);session={code:d.code,token:d.token};rememberRoom(session,d.state.phase);apply(d.state,true)
   }catch(e){if(net.role==='guest')closeNet();toast(e.message)}finally{busy=false;if($('#join'))$('#join').disabled=false}}
@@ -1183,7 +1187,7 @@ async function goFullscreen(){
 // ── Team planner (TFT style) ──
 // Build a comp of up to 10 Pokémon, see its traits, save presets; the active preset puts a star on
 // matching shop cards. Presets live in this browser (localStorage, guarded).
-const PLAN_KEY='pokechess.plans.v1', PLAN_MAX=10;
+const PLAN_KEY='pokechess.plans.v1'+(seasonId==='gen4'?'':':'+seasonId), PLAN_MAX=10; // 팀 플래너 프리셋은 시즌별로 따로
 let planStore=(()=>{try{const v=JSON.parse(localStorage.getItem(PLAN_KEY)||'null');if(v&&Array.isArray(v.list))return v}catch{}return {list:[],active:null}})();
 let planDraft={id:null,name:'',units:[]}, planFilter='', planCost=0;
 function savePlans(){try{localStorage.setItem(PLAN_KEY,JSON.stringify(planStore))}catch{}}
@@ -1258,3 +1262,8 @@ function roleTag(role){
   return '<span class="role-tags"><span class="role-cls '+(cls==='탱커'?'role-tank':phys?'role-phys':'role-magic')+'">'+c[1]+' '+esc(c[0])+'</span>'+
     '<span class="role-dmg '+(phys?'role-phys':'role-magic')+'">'+(phys?'공격력':'특수공격')+' 계열</span></span>';
 }
+
+// ---- 시즌: 제목·탭 이름을 활성 시즌에 맞추고, 로비에서 시즌을 바꾸면 다시 불러옵니다.
+document.title='포켓체스 · '+season.title;
+{const tag=document.querySelector('.version');if(tag)tag.textContent=season.tag||'';}
+document.addEventListener('change',e=>{if(e.target?.id==='season-pick'&&!state)switchSeason(e.target.value)});

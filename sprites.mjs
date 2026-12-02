@@ -1,3 +1,4 @@
+import {season} from './season.mjs';
 // Sprite pack: the player loads their own image files (zip or folder). They are kept in
 // this browser only (IndexedDB) and mapped onto the game's asset paths. Without a pack,
 // pieces show generated tokens, or a hosted ./assets folder if one exists next to the page.
@@ -44,7 +45,8 @@ if(typeof document !== 'undefined') document.addEventListener('error', e => {
   const m = (img.getAttribute('src') || '').match(/^\.\/(assets\/.+)$/); if(!m) return;
   img.dataset.tokenFallback = '1'; img.src = token(decodeURIComponent(m[1]).normalize('NFC'), img.alt || '');
 }, true);
-const arena = urls.get('assets/sinnoh-arena.png') || (hosted ? './assets/sinnoh-arena.png' : null);
+const ARENA = season.arenaArt || 'assets/sinnoh-arena.png';
+const arena = urls.get(ARENA) || (hosted ? './' + ARENA : null);
 if(arena && typeof document !== 'undefined') document.documentElement.style.setProperty('--arena-art', 'url("' + arena + '")');
 
 const hue = s => { let h = 0; for(const c of s) h = (h * 31 + c.codePointAt(0)) % 360; return h; };
@@ -157,7 +159,7 @@ if(!urls.size && !hosted && typeof document !== 'undefined' && !/claudeuserconte
     const r = await fetch('./assets.zip', {cache:'no-cache'});
     if(r.ok && /zip|octet-stream/.test(r.headers.get('content-type') || '')){
       for(const [key, blob] of await unzip(await r.blob())) urls.set(key, URL.createObjectURL(blob));
-      const art = urls.get('assets/sinnoh-arena.png');
+      const art = urls.get(ARENA);
       if(art) document.documentElement.style.setProperty('--arena-art', 'url("' + art + '")');
     }
   }catch{}

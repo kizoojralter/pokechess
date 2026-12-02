@@ -1,5 +1,6 @@
 import {fight,getUnitStats} from './combat.mjs';
 import {mountReplay} from './replay.js';
+import {season} from './season.mjs';
 
 function team(entries) {
   const board=Array(28).fill(null);
@@ -10,7 +11,7 @@ function team(entries) {
 // Run the real simulator in isolation. This preview has no room, network actions or rewards.
 export function moveExample(id,star) {
   const caster={id,star,uid:'demo-caster',items:['파워풀허브','파워풀허브']};
-  const opponents=['바리톱스','비버통','토대부기'].map((name,i)=>[
+  const opponents=season.previewTargets.map((name,i)=>[
     [3,4,10][i],{id:name,star:3,uid:'demo-target-'+i,items:i===0?['기합의띠']:[]}
   ]);
   const position=getUnitStats(caster).range>=3?17:3;

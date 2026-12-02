@@ -1,3 +1,6 @@
+// 시즌의 앵커 칸(4세대: 풀밭 칸)은 앞줄 slot 위치에 표시됩니다.
+import {season} from './season.mjs';
+const ANCHOR_X=season.anchorTile?season.anchorTile.slot%7:null;
 // The field is seen from the selected trainer's side in both preparation and combat.
 const columns = 7;
 export const arenaRows = 8;
@@ -42,7 +45,7 @@ export function arenaGrid(rows = arenaRows) {
   const tiles=[];
   for(let y=0;y<rows;y++){
     for(let x=0;x<columns;x++){
-      const grass=x===3&&(y===rows/2||y===rows/2-1);
+      const grass=ANCHOR_X!==null&&x===ANCHOR_X&&(y===rows/2||y===rows/2-1);
       tiles.push('<polygon data-x="'+x+'" data-y="'+y+'" class="arena-hex '+(y>=rows/2?'home ':'away ')+(grass?'grass ':'')+'shade-'+((x+2*y)%3)+'" points="'+tileCorners(x,y,rows)+'"/>');
     }
   }
