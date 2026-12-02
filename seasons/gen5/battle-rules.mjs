@@ -163,7 +163,7 @@ function battle(api){
     const cross=u.crossReady&&!u.crossUsed;
     if(cross){u.crossUsed=true;u.crossReady=false}
     if(PARTNER[u.id])for(const x of living(all))if(x.id===PARTNER[u.id]&&!x.crossUsed)x.crossReady=true;
-    const boost=cross?1.3:1;
+    const boost=1;
     const hit=(e,amount,kind=K,name=label)=>e&&e.hp>0?damage(u,e,amount*boost,kind,true,false,'',name):0;
     const stun=(e,s,kind='stun')=>{if(e&&e.hp>0&&!e.inert)control(u,e,s,time,kind)};
     const at=(e,name=label,extra={})=>emit(u,'·'+name,e,'cast',{move:name,to:point(e),...extra}); // '·' 이름은 글자 없이 연출만
@@ -379,11 +379,19 @@ function battle(api){
       case '레시라무':
       case '제크로무':{
         const fire=u.id==='레시라무',cells=[point(t),...xCells(t)],targets=atCells(cells,foesOf(u));
-        at(t,fire?'크로스플레임':'크로스썬더');
+        const power=fire?AP([500,750,4500]):AD([380,570,3400]),kind=fire?'magic':'physical';
         for(const e of targets){
-          if(fire){hit(e,AP([500,750,4500]),'magic');if(e.hp>0&&!e.inert)burn(u,e,.02,3)}
-          else{hit(e,AD([380,570,3400]),'physical');stun(e,1)}
-          if(cross)stun(e,1.5,'airborne');
+          hit(e,power,kind);
+          if(fire){if(e.hp>0&&!e.inert)burn(u,e,.02,3)}else stun(e,1);
+        }
+        // 영웅의십자: 맞은 자리에서 역화염/역번개가 솟아 같은 X자 범위를 다시 공격하고 띄움
+        if(cross){
+          const spot=point(t),name=fire?'역화염':'역번개';
+          after(.35,()=>{
+            if(u.hp<=0)return;
+            emit(u,'·'+name,u,'cast',{move:name,to:spot});
+            for(const e of atCells([spot,...xCells(spot)],foesOf(u))){hit(e,power*.5,kind,name);stun(e,1.5,'airborne')}
+          });
         }
         break}
       default:hit(t,(physical?currentAttack(u):currentPower(u))*2);

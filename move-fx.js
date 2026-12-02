@@ -1211,15 +1211,6 @@ const blade = (g, x0, y0, x1, y1, w, p) => { // 빛나는 칼날(끝이 뾰족�
 };
 const fist = (g, x, y, s, p) => { g.disc(x, y, s + 1, s * .85 + 1, p[0]); g.disc(x, y, s, s * .85, p[1]); for(let i = 0; i < 3; i++) g.seg(x - s * .5 + i * s * .45, y - s * .55, x - s * .5 + i * s * .45, y - s * .1, 1, p[0]); g.disc(x - s * .3, y + s * .2, s * .35, s * .25, p[2]); };
 const geyser = (c, x, y, h, w, p, f) => { const g = c.g; for(let i = 0; i < 5; i++){ const q = (f * 3 + i / 5) % 1, yy = y - q * h; g.disc(x + Math.sin(i * 2 + c.fr) * w * .3, yy, w * (1 - q * .5) + 1, w * .5 + 1, p[0]); g.disc(x + Math.sin(i * 2 + c.fr) * w * .3, yy, w * (1 - q * .5), w * .5, i % 2 ? p[1] : p[2]); } };
-// 영웅의십자로 강화된 크로스 기술: 금빛 X 광선 + 짝(불↔전기)의 기운이 섞이고 적이 떠오름
-const heroCross = (c, fire) => { const {g, bG, f, r} = c, G = palettes.gold, other = fire ? palettes.volt : palettes.flame;
-  if(f < .3) return; const q = (f - .3) / .7, L = r * 3.2 * Math.min(1, q * 2.5);
-  for(const [dx, dy] of [[1, .55], [1, -.55]]){ const n = Math.hypot(dx, dy), ux = dx / n, uy = dy / n;
-    g.alpha(1 - q * .8, () => { g.seg(bG.x - ux * L, bG.y - uy * L, bG.x + ux * L, bG.y + uy * L, Math.max(3, r * .5), G[2]); g.seg(bG.x - ux * L, bG.y - uy * L, bG.x + ux * L, bG.y + uy * L, Math.max(1, r * .2), WHITE); }); }
-  c.zone.forEach((z, i) => { if(fire){ if((c.fr + i) % 3 < 2) g.bolt(z.x, z.y - r * 1.2, z.x, z.y, c.seed + c.fr + i, 1, other[1], WHITE, r * .2); } else flame(g, z.x + r * .25, z.y, r * .3 * (1 - q * .5), other, Math.sin(c.fr + i));
-    if(q < .6){ const lift = q / .6; g.seg(z.x - r * .3, z.y - lift * r * 1.2, z.x - r * .3, z.y - lift * r * 1.2 - r * .3, 1, G[3]); g.seg(z.x + r * .3, z.y - lift * r * 1.3, z.x + r * .3, z.y - lift * r * 1.3 - r * .3, 1, G[3]); } });
-  if(q < .15) g.flash(G[3], .18);
-};
 const lineEnd = c => c.zone.length ? c.zone.reduce((m, z) => Math.hypot(z.x - c.aG.x, z.y - c.aG.y) > Math.hypot(m.x - c.aG.x, m.y - c.aG.y) ? z : m, c.zone[0]) : c.bG;
 
 Object.assign(FX, {
@@ -1602,7 +1593,7 @@ Object.assign(FX, {
       const q = (f - .35) / .65; if(q < .2) g.flash(p[3], .14);
       c.zone.forEach((z, i) => { const d = Math.hypot(z.x - bG.x, z.y - bG.y) / (r * 2.2), k = clamp(q * 2 - d * .6); if(k <= 0) return; flame(g, z.x, z.y, r * .55 * (k < 1 ? k : 1) * (1 - q * .4), p, Math.sin(c.fr + i)); });
       g.alpha(1 - q, () => g.ring(bG.x, bG.y, r * (.6 + q * 2), r * (.28 + q * .9), 2, p[2]));
-      if(c.e.hero) heroCross(c, true); },
+      },
     hit(c){ const {g, b, f, r, p} = c; flame(g, b.x, b.y + r * .2, r * .35 * (1 - f * .5), p, Math.sin(c.fr)); }
   },
   '크로스썬더':{
@@ -1611,7 +1602,7 @@ Object.assign(FX, {
       const q = (f - .35) / .65; if(q < .2) g.flash(p[3], .14);
       if((c.fr % 3) < 2) c.zoneB.forEach((z, i) => g.bolt(b.x, b.y, z.x, z.y, c.seed + Math.floor(c.fr / 2) * 5 + i, 2, p[1], WHITE, r * .3));
       c.zone.forEach(z => g.alpha(1 - q, () => g.disc(z.x, z.y, r * .4, r * .18, p[3])));
-      if(c.e.hero) heroCross(c, false); },
+      },
     hit(c){ const {g, b, f, r, p} = c; if(f < .4) g.star(b.x, b.y, r * .4, p[2], WHITE, p[0]); }
   },
   // ── 시너지·고유 효과 ──
@@ -1649,6 +1640,133 @@ Object.assign(FX, {
     sparkles(c, a.x, a.y - r * .6, r, G, c.seed, 4); } },
   '불꽃 고조':{ cast(c){ const {g, aG, f, r} = c, P = palettes.flame; for(let i = 0; i < 4; i++){ const th = i * full / 4 + f * 3; flame(g, aG.x + Math.cos(th) * r * .5, aG.y + Math.sin(th) * r * .2, r * .2 * Math.sin(f * Math.PI), P, Math.sin(c.fr + i)); } } },
   '투지':{ cast(c){ const {g, a, f, r} = c, P = palettes.rage; for(let i = 0; i < 6; i++){ const q = (f * 2 + i / 6) % 1, x = a.x + (i - 2.5) * r * .22; g.seg(x, a.y + r * .3 - q * r, x, a.y + r * .1 - q * r, 2, i % 2 ? P[2] : P[3]); } } },
+});
+
+
+// ── 5세대 불꽃 계열 강화판: 일렁이는 불꽃(blaze)·불티(embers)로 빠르고 거칠게 ──
+const easeOut = k => 1 - Math.pow(1 - clamp(k), 3);
+function blaze(c, x, y, s, p, i = 0){ // 위로 날름거리며 흔들리는 불꽃 한 줄기
+  const g = c.g, t = c.age * 26 + i * 2.3, h = 1.45 + .4 * Math.sin(t) + .2 * Math.sin(t * 2.7), sway = Math.sin(t * .8 + i) * .55;
+  const layer = (S, col, lift) => g.poly([[x - S * .6, y - lift], [x - S * .55, y - S * .5 - lift], [x - S * .2 + sway * S * .15, y - S * .95 * h - lift], [x + sway * S * .45, y - S * h * 1.1 - lift], [x + S * .3 + sway * S * .2, y - S * .8 * h - lift], [x + S * .55, y - S * .45 - lift], [x + S * .6, y - lift], [x + S * .35, y + S * .4 - lift], [x - S * .35, y + S * .4 - lift]], col);
+  layer(s + 1.3, p[0], 0); layer(s, p[1], 0); layer(s * .68, p[2], -s * .06); layer(s * .36, p[3], -s * .08);
+  if(Math.sin(t * 1.9) > .3) g.disc(x + sway * s * .6, y - s * h * 1.35, Math.max(1, s * .12), Math.max(1, s * .15), p[2]); // 떨어져 나가는 불씨
+}
+function embers(c, x, y, R, p, f, seed, n = 10){ for(let i = 0; i < n; i++){ const th = -Math.PI / 2 + (rnd(seed, i) - .5) * 2.4, sp = R * (.6 + rnd(seed, i + 7)), k = easeOut(f);
+  const px = x + Math.cos(th) * sp * k, py = y + Math.sin(th) * sp * k + f * f * R * .6; if(f > .9) continue; c.g.px(px, py, (c.fr + i) % 3 ? p[3] : p[2], f < .5 ? 2 : 1); } }
+const flareRing = (c, x, y, R, p, f, n = 12, i0 = 0) => { for(let i = 0; i < n; i++){ const th = i * full / n; blaze(c, x + Math.cos(th) * R, y + Math.sin(th) * R * .45, c.r * .3 * (1 - f * .5), p, i + i0); } };
+
+Object.assign(FX, {
+  '히트스탬프':{
+    area:true,
+    hit(c){ const {g, b, bG, f, r, p} = c;
+      if(f < .18){ const q = f / .18, y = lerp(b.y - r * 3, bG.y - r * .4, q * q); for(let i = 1; i <= 3; i++) blaze(c, bG.x, y - i * r * .35, r * (.5 - i * .1), p, i); g.disc(bG.x, y, r * .6 + 1, r * .55 + 1, p[0]); g.disc(bG.x, y, r * .6, r * .55, p[1]); g.disc(bG.x, y - r * .1, r * .35, r * .3, p[3]); return; }
+      const q = (f - .18) / .82, R = r * (.4 + easeOut(q * 1.4) * 1.5);
+      if(q < .15) g.flash(p[3], .16);
+      g.alpha(1 - q, () => { g.disc(bG.x, bG.y, R, R * .45, p[1]); g.disc(bG.x, bG.y, R * .55, R * .25, p[3]); });
+      crack(c, bG.x, bG.y, r * 1.6, p[0], c.seed, 7, Math.min(1, q * 3));
+      flareRing(c, bG.x, bG.y, R, p, q, 11);
+      embers(c, bG.x, bG.y - r * .2, r * 1.8, p, q, c.seed, 14); }
+  },
+  '매지컬플레임':{
+    area:true,
+    hit(c){ const {g, bG, f, r} = c, P = C5.ghostfire, up = easeOut(f * 3);
+      const R = r * (.4 + up * .85);
+      for(let i = 0; i < 9; i++){ const th = i * full / 9 + c.age * 9; blaze(c, bG.x + Math.cos(th) * R, bG.y + Math.sin(th) * R * .45, r * .32 * up * (1 - f * .4), P, i); }
+      blaze(c, bG.x, bG.y - r * .05, r * .8 * up * (1 - f * .3), P, 3);
+      embers(c, bG.x, bG.y - r * .5, r * 1.4, P, f, c.seed, 10);
+      g.alpha(1 - f, () => g.ring(bG.x, bG.y, r * (.6 + f * .9), r * (.27 + f * .4), 2, P[2])); }
+  },
+  '불꽃펀치':{
+    hit(c){ const {g, b, f, r, p, ang} = c, k = easeOut(f / .18), x = b.x - Math.cos(ang) * r * 1.1 * (1 - k), y = b.y - Math.sin(ang) * r * 1.1 * (1 - k);
+      if(f < .3){ for(let i = 0; i < 3; i++) blaze(c, x - Math.cos(ang) * r * (.3 + i * .25), y + r * .15, r * (.45 - i * .1), p, i); fist(g, x, y, r * .38, p); }
+      if(f > .16){ const q = (f - .16) / .84; if(q < .12) g.flash(p[3], .12); burst(c, b.x, b.y, r * 1.4, p, q, 12);
+        for(let i = 0; i < 6; i++){ const th = i * full / 6 + .3, d = r * (.3 + easeOut(q) * .9); blaze(c, b.x + Math.cos(th) * d, b.y + Math.sin(th) * d * .7 + r * .2, r * .26 * (1 - q), p, i); }
+        embers(c, b.x, b.y, r * 1.5, p, q, c.seed, 10); } }
+  },
+  'V제네레이트 충전':{
+    cast(c){ const {g, a, aG, f, r, p} = c; converge(c, a.x, a.y - r * .6, r * 1.8, p, f, c.seed, 12);
+      flareRing(c, aG.x, aG.y, r * (.9 - f * .3), p, 0, 8);
+      const k = easeOut(f * 1.3), x = a.x, y = a.y - r * 1.5;
+      for(const s of [-1, 1]){ g.seg(x + s * r * .6 * k, y - r * .5 * k, x, y + r * .35 * k, 4, p[0]); g.seg(x + s * r * .6 * k, y - r * .5 * k, x, y + r * .35 * k, 2, p[2]); g.seg(x + s * r * .6 * k, y - r * .5 * k, x, y + r * .35 * k, 1, WHITE); }
+      if(f > .6 && (c.fr % 2)) g.flash(p[2], .05); }
+  },
+  'V제네레이트':{
+    area:true,
+    hit(c){ const {g, bG, f, r, p} = c, k = easeOut(f / .22);
+      if(f < .45){ const L = r * 1.9; for(const s of [-1, 1]){ const at = lineAt(bG.x + s * L * .75, bG.y - L * 1.2, bG.x, bG.y); streak(g, at, Math.max(0, k - .7), k, r * .38, p[1], p[3], p[0]);
+        for(let i = 0; i < 4; i++){ const [x, y] = at(Math.max(0, k - i * .12)); blaze(c, x, y, r * .34, p, i + (s > 0 ? 4 : 0)); } } }
+      if(f > .2){ const q = (f - .2) / .8; if(q < .15) g.flash(p[3], .18);
+        burst(c, bG.x, bG.y - r * .2, r * 1.9, p, q, 14); flareRing(c, bG.x, bG.y, r * (.4 + easeOut(q) * 1.4), p, q, 12);
+        embers(c, bG.x, bG.y - r * .3, r * 2.2, p, q, c.seed, 16); } }
+  },
+  '불꽃춤':{
+    cast(c){ const {g, aG, a, f, r, p} = c, R = r * (.5 + easeOut(f * 1.6) * 2.7);
+      for(let ring = 0; ring < 3; ring++){ const rr = R * [1, .68, .38][ring], n = [16, 11, 6][ring], dir = ring % 2 ? -1 : 1;
+        for(let i = 0; i < n; i++){ const th = dir * c.age * 14 + i * full / n; blaze(c, aG.x + Math.cos(th) * rr, aG.y + Math.sin(th) * rr * .45, r * [.34, .28, .22][ring] * (1 - f * .35), p, i + ring * 5); } }
+      for(let i = 0; i < 3; i++){ const th = c.age * 10 + i * full / 3; streak(g, arcAt(aG.x, aG.y - r * .2, R * .8, R * .36, th, th + 1.4), 0, 1, r * .14, p[2], p[3], p[0]); }
+      embers(c, a.x, a.y, r * 3, p, f, c.seed, 18);
+      if(f < .15) g.flash(p[2], .1); },
+    hit(c){ const {b, f, r, p} = c; blaze(c, b.x, b.y + r * .2, r * .45 * (1 - f * .5), p, 1); embers(c, b.x, b.y, r, p, f, c.seed, 5); }
+  },
+  '크로스플레임':{
+    cast(c){ const {g, bG, f, r, p} = c;
+      if(f < .22){ const q = f / .22, y = lerp(-r * 2.5, bG.y - r * .5, q * q);
+        for(let i = 1; i <= 4; i++) blaze(c, bG.x, y - i * r * .45, r * (.6 - i * .1), p, i);
+        g.disc(bG.x, y, r * .7 + 1, r * .7 + 1, p[0]); g.disc(bG.x, y, r * .7, r * .7, p[1]); g.disc(bG.x - r * .15, y - r * .15, r * .42, r * .42, p[2]); g.disc(bG.x - r * .2, y - r * .2, r * .2, r * .2, p[3]); return; }
+      const q = (f - .22) / .78; if(q < .15) g.flash(p[3], .2);
+      c.zone.forEach((z, i) => { const d = Math.hypot(z.x - bG.x, z.y - bG.y) / (r * 2.2), k = clamp(q * 3.5 - d * .8); if(k <= 0) return;
+        blaze(c, z.x, z.y, r * .65 * Math.min(1, k) * (1 - q * .45), p, i); if(k < 1) embers(c, z.x, z.y, r, p, k, c.seed + i, 5); });
+      g.alpha(1 - q, () => { g.ring(bG.x, bG.y, r * (.6 + easeOut(q) * 2.4), r * (.28 + easeOut(q) * 1.1), 2, p[2]); g.disc(bG.x, bG.y, r * .9 * (1 - q), r * .4 * (1 - q), p[3]); });
+      embers(c, bG.x, bG.y - r * .3, r * 2.4, p, q, c.seed, 16); },
+    hit(c){ const {b, f, r, p} = c; blaze(c, b.x, b.y + r * .2, r * .4 * (1 - f * .5), p, 2); }
+  },
+  '콜드플레어':{
+    cast(c){ const {g, bG, f, r} = c, P = C5.ice, R = C5.redfire;
+      if(f < .25){ const q = f / .25, y = lerp(-r * 2.5, bG.y - r * .6, q * q);
+        g.alpha(.5, () => g.ring(bG.x, bG.y, r * (1.6 - q * .8), r * (.7 - q * .35), 1, P[2]));
+        hexagon(g, bG.x, y, r * .8 + 1, r * .8 + 1, q * 4, P[0]); hexagon(g, bG.x, y, r * .8, r * .8, q * 4, P[1]); hexagon(g, bG.x - r * .12, y - r * .12, r * .42, r * .42, q * 4, P[2]); g.px(bG.x - r * .3, y - r * .3, WHITE, 3);
+        return; }
+      const q = (f - .25) / .75; if(q < .15) g.flash(WHITE, .2);
+      shards(c, bG.x, bG.y - r * .4, r * 2, P, easeOut(q), c.seed, 12, .4);
+      c.zone.forEach((z, i) => { const d = Math.hypot(z.x - bG.x, z.y - bG.y) / (r * 2.2), k = clamp(q * 3.5 - d * .8); if(k <= 0) return;
+        const s = r * .66 * Math.min(1, k) * (1 - q * .4);
+        g.poly([[z.x - r * .32, z.y + 1], [z.x - r * .1, z.y - s * 1.1], [z.x + r * .32, z.y + 1]], P[1]);
+        blaze(c, z.x, z.y - r * .1, s, R, i); });
+      embers(c, bG.x, bG.y - r * .3, r * 2.2, R, q, c.seed, 14);
+      g.alpha(1 - q, () => { g.ring(bG.x, bG.y, r * (.6 + easeOut(q) * 2.4), r * (.28 + easeOut(q) * 1.1), 2, P[2]); g.ring(bG.x, bG.y, r * (.4 + easeOut(q) * 1.8), r * (.18 + easeOut(q) * .8), 1, R[2]); }); },
+    hit(c){ const {g, b, f, r} = c; blaze(c, b.x, b.y + r * .2, r * .38 * (1 - f * .5), C5.redfire, 1); if(f < .4) g.star(b.x - r * .3, b.y - r * .3, r * .2, C5.ice[2], WHITE, C5.ice[0]); }
+  },
+  // 영웅의십자 강화: 맞은 자리에서 불기둥이 땅을 뚫고 하늘로 솟구침
+  '역화염':{
+    cast(c){ const {g, f, r, p} = c, cells = c.zone.length ? c.zone : [c.bG];
+      if(f < .12) g.flash(p[3], .14);
+      cells.forEach((z, i) => { const k = easeOut(clamp(f * 2.5 - i * .04)), top = z.y - r * 3.4 * k, fade = f > .7 ? (1 - f) / .3 : 1;
+        if(f < .2) g.alpha(1 - f * 4, () => g.disc(z.x, z.y, r * .55, r * .25, p[3]));
+        g.alpha(fade, () => { g.rect(z.x - r * .32, top, r * .64, z.y - top, p[1]); g.rect(z.x - r * .18, top, r * .36, z.y - top, p[2]); g.rect(z.x - r * .07, top, r * .14, z.y - top, p[3]);
+          for(let j = 0; j < 4; j++) blaze(c, z.x, lerp(z.y, top, j / 4) + r * .2, r * .38 * (1 - j * .12), p, i * 4 + j);
+          blaze(c, z.x, top + r * .3, r * .5, p, i); });
+        embers(c, z.x, z.y - r * .5, r * 1.6, p, f, c.seed + i, 5); }); },
+    hit(c){ const {g, b, f, r, p} = c; if(f < .4) g.star(b.x, b.y, r * .4, p[2], WHITE, p[0]); }
+  },
+  // 영웅의십자 강화: 맞은 자리 땅에서 번개가 거꾸로 하늘로 치솟음
+  '역번개':{
+    cast(c){ const {g, f, r, p} = c, cells = c.zone.length ? c.zone : [c.bG];
+      if(f < .12) g.flash(p[3], .16);
+      cells.forEach((z, i) => { const fade = f > .75 ? (1 - f) / .25 : 1;
+        g.alpha(Math.min(1, fade + .2), () => g.disc(z.x, z.y, r * .55 * (1 + .1 * (c.fr % 2)), r * .24, p[3]));
+        if((c.fr + i) % 4 !== 3 && f < .8){ const k = easeOut(clamp(f * 3 - i * .05)); g.bolt(z.x, z.y, z.x + (rnd(c.seed, i) - .5) * r * .8, z.y - r * 4 * k, c.seed + Math.floor(c.fr / 2) * 13 + i, 2, p[1], WHITE, r * .35);
+          if(k > .5) g.bolt(z.x, z.y - r * .2, z.x + (rnd(c.seed, i + 3) - .5) * r * 1.2, z.y - r * 2.6 * k, c.seed + c.fr * 7 + i, 1, p[2], p[3], r * .3); }
+        for(let j = 0; j < 3; j++){ const q = (f * 2 + j / 3) % 1; g.px(z.x + (rnd(c.seed, i * 3 + j) - .5) * r, z.y - q * r * 2, p[3], 2); } }); },
+    hit(c){ const {g, b, f, r, p} = c; if(f < .4) g.star(b.x, b.y, r * .4, p[2], WHITE, p[0]); }
+  },
+  '불꽃 고조':{ cast(c){ const {aG, f, r} = c, P = palettes.flame; for(let i = 0; i < 5; i++){ const th = i * full / 5 + c.age * 6; blaze(c, aG.x + Math.cos(th) * r * .5, aG.y + Math.sin(th) * r * .2, r * .22 * Math.sin(f * Math.PI), P, i); } } },
+  '브레이브버드':{
+    hit(c){ const {g, a, b, f, r} = c, P = C5.bluefire, k = easeOut(f / .4), x = lerp(a.x, b.x, k), y = lerp(a.y, b.y, k), cs = Math.cos(c.ang), sn = Math.sin(c.ang);
+      if(f < .45){ for(let i = 1; i <= 6; i++){ const q = Math.max(0, k - i * .07); blaze(c, lerp(a.x, b.x, q), lerp(a.y, b.y, q) + r * .15, r * (.4 - i * .045), P, i); }
+        const wing = s => { g.poly([[x, y], [x - cs * r * .6 - sn * s * r * 1.05, y - sn * r * .6 + cs * s * r * 1.05], [x - cs * r * 1.1 - sn * s * r * .4, y - sn * r * 1.1 + cs * s * r * .4]], P[0]); g.poly([[x, y], [x - cs * r * .55 - sn * s * r * .9, y - sn * r * .55 + cs * s * r * .9], [x - cs * r * .95 - sn * s * r * .35, y - sn * r * .95 + cs * s * r * .35]], P[2]); };
+        wing(1); wing(-1); g.disc(x, y, r * .34, r * .28, P[1]); g.disc(x + cs * r * .15, y + sn * r * .15, r * .18, r * .15, WHITE); }
+      else { const q = (f - .45) / .55; if(q < .15) g.flash(P[3], .12); burst(c, b.x, b.y, r * 1.3, P, q, 12); flareRing(c, b.x, b.y + r * .2, r * (.3 + easeOut(q) * .8), P, q, 7); embers(c, b.x, b.y, r * 1.4, P, q, c.seed, 10); } }
+  },
 });
 
 // Generic fallbacks scale with tier so unknown or new moves still read correctly.
