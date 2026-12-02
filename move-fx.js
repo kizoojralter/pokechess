@@ -106,6 +106,7 @@ export function castFootprint(e, name, count, cells, rules, sourceHits){
   const landed = subset(sourceHits, e.time, e.time + .8).filter(h => h.skill && h.action === '피해' && h.to);
   const seen = new Set(shape.map(keyCell)), out = [...shape];
   for(const h of landed){ const k = keyCell(h.to); if(!seen.has(k) && cells.some(c => keyCell(c) === k)){ seen.add(k); out.push({x:h.to.x, y:h.to.y}); } }
+  if((FXC.noZone || []).includes(name)) return [];
   const selfOnly = out.length === 1 && e.from && keyCell(out[0]) === keyCell(e.from) && !landed.length && !disks[name] && !fieldMoves.includes(name);
   return selfOnly ? [] : out;
 }
@@ -1211,7 +1212,8 @@ const blade = (g, x0, y0, x1, y1, w, p) => { // 빛나는 칼날(끝이 뾰족�
 };
 const fist = (g, x, y, s, p) => { g.disc(x, y, s + 1, s * .85 + 1, p[0]); g.disc(x, y, s, s * .85, p[1]); for(let i = 0; i < 3; i++) g.seg(x - s * .5 + i * s * .45, y - s * .55, x - s * .5 + i * s * .45, y - s * .1, 1, p[0]); g.disc(x - s * .3, y + s * .2, s * .35, s * .25, p[2]); };
 const geyser = (c, x, y, h, w, p, f) => { const g = c.g; for(let i = 0; i < 5; i++){ const q = (f * 3 + i / 5) % 1, yy = y - q * h; g.disc(x + Math.sin(i * 2 + c.fr) * w * .3, yy, w * (1 - q * .5) + 1, w * .5 + 1, p[0]); g.disc(x + Math.sin(i * 2 + c.fr) * w * .3, yy, w * (1 - q * .5), w * .5, i % 2 ? p[1] : p[2]); } };
-const lineEnd = c => c.zone.length ? c.zone.reduce((m, z) => Math.hypot(z.x - c.aG.x, z.y - c.aG.y) > Math.hypot(m.x - c.aG.x, m.y - c.aG.y) ? z : m, c.zone[0]) : c.bG;
+// 직선 기술의 끝(몸 높이): 범위 칸 중 시전자에게서 가장 먼 칸
+const lineEnd = c => c.zoneB.length ? c.zoneB.reduce((m, z) => Math.hypot(z.x - c.a.x, z.y - c.a.y) > Math.hypot(m.x - c.a.x, m.y - c.a.y) ? z : m, c.zoneB[0]) : c.b;
 
 Object.assign(FX, {
   // ── 1코 ──
@@ -1299,7 +1301,7 @@ Object.assign(FX, {
     }
   },
   '보복':{
-    cast(c){ const {g, a, f, r, p} = c; if(c.e.target !== c.e.source) return;
+    cast(c){ const {g, a, f, r, p} = c; if(c.e.to && c.e.from && (c.e.to.x !== c.e.from.x || c.e.to.y !== c.e.from.y)) return;
       g.alpha(.75, () => { const pts = hexagon(g, a.x, a.y, r * .85, r * .9, Math.PI / 6, 'rgba(0,0,0,0)'); g.path([...pts, pts[0]], 2, p[2]); });
       for(let i = 0; i < 6; i++){ const q = (f * 2 + i / 6) % 1; g.px(a.x + Math.cos(i) * r * .6, a.y + r * .4 - q * r * 1.2, p[3], 2); } },
     hit(c){ const {g, b, f, r, p} = c; if(f < .35) fist(g, b.x - r * (1 - f / .35) * .6, b.y, r * .4, p);
@@ -1352,9 +1354,10 @@ Object.assign(FX, {
   },
   '방전':{
     cast(c){ const {g, a, aG, f, r, p} = c;
-      g.alpha(.35 * (1 - f), () => g.disc(aG.x, aG.y, r * 2.2, r * 1, p[2]));
-      if((c.fr % 3) < 2) c.zoneB.forEach((z, i) => { if(i % 2 && c.zone.length > 8) return; g.bolt(a.x, a.y, z.x, z.y, c.seed + Math.floor(c.fr / 2) * 7 + i, 1, p[1], WHITE, r * .25); });
-      g.orb(a.x, a.y, r * (.3 + .05 * (c.fr % 2)), p); },
+      for(let k = 0; k < 3; k++){ const q = clamp(f * 1.8 - k * .22); if(q <= 0 || q >= 1) continue; const R = r * (.4 + easeOut(q) * 2.1); g.ring(aG.x, aG.y, R + 1, R * .45 + 1, 3, p[0]); g.ring(aG.x, aG.y, R, R * .45, 1, k % 2 ? p[3] : p[2]); }
+      if((c.fr % 3) < 2 && f < .8) c.zoneB.forEach((z, i) => { if(i % 2 && c.zone.length > 8) return; g.bolt(a.x, a.y - r * .2, z.x, z.y, c.seed + Math.floor(c.fr / 2) * 7 + i, 1, p[1], WHITE, r * .25); });
+      for(let i = 0; i < 3; i++){ const th = c.age * 14 + i * full / 3; g.bolt(a.x, a.y - r * .2, a.x + Math.cos(th) * r * .7, a.y - r * .2 + Math.sin(th) * r * .5, c.seed + c.fr + i, 1, p[1], p[3], r * .12); }
+      g.orb(a.x, a.y - r * .2, r * (.28 + .05 * (c.fr % 2)), p); },
     hit(c){ const {g, b, f, r, p} = c; if(f < .4) g.star(b.x, b.y, r * .35, p[2], WHITE, p[0]); sparkles(c, b.x, b.y, r * .7, p, c.seed, 2); }
   },
   // ── 3코 ──
@@ -1500,19 +1503,25 @@ Object.assign(FX, {
       for(let i = 0; i < 4; i++){ const th = i * full / 4 + f * 12; g.disc(x + Math.cos(th) * r * .45, y + Math.sin(th) * r * .3, r * .08, r * .08, [palettes.cosmic, palettes.sun, palettes.bloom, palettes.water][i][2]); } },
     hit(c){ const {g, b, f, r, p} = c; for(let i = 0; i < 3; i++){ const k = clamp(f * 1.3 - i * .15); if(k <= 0 || k >= 1) continue; const s = r * (.3 + k * 1); g.ring(b.x, b.y, s, s * .85, 2, i % 2 ? WHITE : p[2]); } sparkles(c, b.x, b.y, r, p, c.seed, 4); }
   },
-  '성스러운칼 회전':{
-    cast(c){ const {g, a, f, r, p} = c; const k = Math.min(1, f / .5); streak(g, arcAt(a.x, a.y, r * 1.1, r * .6, f * 6, f * 6 + full * .8), Math.max(0, k - .7), k, r * .18, p[2], WHITE, p[0]);
-      if(f > .4) g.alpha(1 - f, () => g.ring(a.x, a.y, r * 1.2, r * .65, 1, p[3])); },
-    hit(c){ const {g, b, f, r, p} = c; if(f < .4) g.star(b.x, b.y, r * .4, p[2], WHITE, p[0]); }
+  '성스러운칼 회전':{ // 몸을 한 바퀴 돌며 발밑에 둥근 칼자국을 그음
+    cast(c){ const {g, aG, a, f, r, p} = c, k = easeOut(f / .5), R = r * 1.25, ry = R * .45, th0 = -Math.PI * .6, th = th0 + k * full;
+      if(f < .6){ for(let i = 0; i < 4; i++){ const t0 = th - i * .35; if(t0 < th0) break; g.alpha(1 - i * .25, () => g.ring(aG.x, aG.y - r * .2, R, ry, 3 - Math.min(2, i), i ? p[2] : WHITE, Math.max(th0, t0 - .4), t0)); }
+        const bx = aG.x + Math.cos(th) * R, by = aG.y - r * .2 + Math.sin(th) * ry; blade(g, a.x, a.y - r * .1, bx, by, r * .14, p); }
+      else g.alpha((1 - f) / .4, () => { g.ring(aG.x, aG.y - r * .2, R, ry, 2, p[2]); g.ring(aG.x, aG.y - r * .2, R * .85, ry * .85, 1, WHITE); });
+      if(f > .2 && f < .7) sparkles(c, aG.x, aG.y - r * .3, R, p, c.seed, 4); },
+    hit(c){ const {g, b, f, r, p} = c; if(f < .45) streak(g, lineAt(b.x - r * .7, b.y + r * .1, b.x + r * .7, b.y - r * .2, -r * .15), 0, easeOut(f / .25), r * .14, p[2], WHITE, p[0]); if(f < .3) g.star(b.x, b.y, r * .3, p[3], WHITE, p[0]); }
   },
-  '성스러운칼 검기':{
-    cast(c){ const {g, a, f, r, p} = c, end = lineEnd(c), ang = Math.atan2(end.y - a.y, end.x - a.x), d = Math.hypot(end.x - a.x, end.y - a.y) + r * .4, k = Math.min(1, f * 1.3);
-      const x = a.x + Math.cos(ang) * d * k, y = a.y + Math.sin(ang) * d * k; g.ring(x, y, r * .8 + 1, r * .8 + 1, 4, p[0], ang - 1.2, ang + 1.2); g.ring(x, y, r * .8, r * .8, 2, p[2], ang - 1.1, ang + 1.1); g.ring(x, y, r * .7, r * .7, 1, WHITE, ang - .8, ang + .8);
-      speedLines(c, x, y, r, ang, p[3], f, c.seed, 3); },
-    hit(c){ const {g, b, f, r, p} = c; if(f < .5) streak(g, lineAt(b.x - r * .7, b.y - r * .5, b.x + r * .7, b.y + r * .4), 0, Math.min(1, f / .3), r * .15, p[2], WHITE, p[0]); }
+  '성스러운칼 검기':{ // 초승달 모양 검기가 직선으로 날아감
+    cast(c){ const {g, a, f, r, p} = c, end = lineEnd(c), ang = Math.atan2(end.y - a.y, end.x - a.x), d = Math.hypot(end.x - a.x, end.y - a.y) + r * .5, k = easeOut(f / .55);
+      const cx = a.x + Math.cos(ang) * d * k, cy = a.y + Math.sin(ang) * d * k, nx = -Math.sin(ang), ny = Math.cos(ang), ux = Math.cos(ang), uy = Math.sin(ang);
+      const moon = (W, T, col) => { const pts = []; for(let i = 0; i <= 12; i++){ const t = (i / 12 - .5) * 2; pts.push([cx + ux * (1 - t * t) * T + nx * t * W, cy + uy * (1 - t * t) * T + ny * t * W]); } for(let i = 12; i >= 0; i--){ const t = (i / 12 - .5) * 2; pts.push([cx + ux * (1 - t * t) * T * .35 + nx * t * W * .92, cy + uy * (1 - t * t) * T * .35 + ny * t * W * .92]); } g.poly(pts, col); };
+      if(f < .8){ for(let i = 1; i <= 3; i++){ const q = Math.max(0, k - i * .08); g.alpha(.5 - i * .12, () => g.seg(a.x + ux * d * q + nx * r * .5, a.y + uy * d * q + ny * r * .5, a.x + ux * d * q - nx * r * .5, a.y + uy * d * q - ny * r * .5, 1, p[2])); }
+        moon(r * .8 + 1, r * .55 + 1, p[0]); moon(r * .8, r * .55, p[2]); moon(r * .6, r * .32, WHITE); } },
+    hit(c){ const {g, b, f, r, p} = c; if(f < .45) streak(g, lineAt(b.x - r * .6, b.y - r * .6, b.x + r * .6, b.y + r * .5), 0, easeOut(f / .25), r * .16, p[2], WHITE, p[0]); }
   },
   // ── 5코 ──
   '얼다바람':{
+    hit(c){ const {g, b, f, r} = c, P = C5.ice, k = Math.min(1, f / .3); const pts = hexagon(g, b.x, b.y, r * .5 * k + 1, r * .6 * k + 1, Math.PI / 6, P[0]); hexagon(g, b.x, b.y, r * .5 * k, r * .6 * k, Math.PI / 6, P[2]); g.alpha(.7, () => hexagon(g, b.x - r * .1, b.y - r * .12, r * .22 * k, r * .3 * k, Math.PI / 6, WHITE)); if(f > .6) shards(c, b.x, b.y, r * .8, P, (f - .6) / .4, c.seed, 5, .5); },
     cast(c){ const {g, a, f, r} = c, P = C5.ice;
       c.zone.forEach((z, i) => { const d = Math.abs(z.y - a.y) / (r * 1.6), k = clamp((f - d * .12) / .4); if(k <= 0) return;
         const h = r * .9 * Math.min(1, k * 1.5) * (f > .8 ? (1 - f) / .2 : 1); g.poly([[z.x - r * .3, z.y], [z.x - r * .12, z.y - h], [z.x + r * .05, z.y - h * .7], [z.x + r * .25, z.y - h * .9], [z.x + r * .32, z.y]], P[1]);
@@ -1551,13 +1560,16 @@ Object.assign(FX, {
       g.alpha(1 - q, () => g.ring(bG.x, bG.y, r * (.6 + q * 2), r * (.28 + q * .9), 2, P[2])); },
     hit(c){ const {g, b, f, r} = c; if(f < .4) g.star(b.x, b.y, r * .4, palettes.volt[2], WHITE, C5.ice[0]); }
   },
-  '랜드로스 지진':{
-    cast(c){ const {g, f, r, p} = c, aG = c.zc;
-      if(f < .5 && (c.fr % 2)) g.flash(p[1], .08);
-      crack(c, aG.x, aG.y, r * 2.6, p[0], c.seed, 8, Math.min(1, f * 2));
-      c.zone.forEach((z, i) => { const d = Math.hypot(z.x - aG.x, z.y - aG.y) / (r * 2.4), k = clamp((f - .1 - d * .25) / .4); if(k <= 0) return; const up = k < .5 ? k / .5 : 1 - (k - .5) / .5;
-        rock(g, z.x, z.y - up * r * .7, r * .3, i, palettes.earth, c.seed + i); if(k < .5) puffs(c, z.x, z.y, r * .6, [p[1], p[2], p[3]], k / .5, c.seed + i, 3); }); },
-    hit(c){ const {bG, f, r, p} = c; puffs(c, bG.x, bG.y, r * .7, [p[1], p[2], p[3]], f, c.seed, 4, r * .3); }
+  '랜드로스 지진':{ // 땅을 내리쳐 충격파가 두 겹으로 퍼지고, 갈라진 틈에서 흙먼지와 돌이 튀어 오름
+    cast(c){ const {g, f, r, p} = c, aG = c.zc, R = r * 2.5;
+      if(f < .12) g.flash(p[2], .14);
+      crack(c, aG.x, aG.y, R, p[0], c.seed, 9, Math.min(1, f * 2.5));
+      for(let k = 0; k < 2; k++){ const q = clamp(f * 1.6 - k * .25); if(q <= 0 || q >= 1) continue; const rr = r * .5 + (R - r * .5) * easeOut(q);
+        g.ring(aG.x, aG.y, rr + 1.5, rr * .45 + 1.5, 4, p[0]); g.ring(aG.x, aG.y, rr, rr * .45, 2, k ? p[2] : p[3]);
+        for(let i = 0; i < 10; i++){ const th = i * full / 10 + k * .3; if((i + k) % 2) continue; puffs(c, aG.x + Math.cos(th) * rr, aG.y + Math.sin(th) * rr * .45, r * .45, [p[1], p[2], p[3]], q, c.seed + i + k * 10, 3, r * .3); } }
+      for(let i = 0; i < 7; i++){ const th = i * full / 7 + rnd(c.seed, i), d = R * (.3 + .5 * rnd(c.seed, i + 3)), q = clamp(f * 1.5 - .1 - i * .03); if(q <= 0 || q >= 1) continue;
+        const x = aG.x + Math.cos(th) * d, y = aG.y + Math.sin(th) * d * .45 - Math.sin(q * Math.PI) * r * 1.4; rock(g, x, y, r * .2, q * 6 + i, palettes.earth, c.seed + i); } },
+    hit(c){ const {bG, f, r, p} = c; puffs(c, bG.x, bG.y, r * .6, [p[1], p[2], p[3]], f, c.seed, 4, r * .3); }
   },
   '흙덩이':{
     cast(c){ const {g, b, bG, f, r} = c, P = palettes.earth; if(f < .45){ const q = f / .45; rock(g, lerp(bG.x - r, bG.x, q), lerp(-r, bG.y - r * .3, q * q), r * .3, f * 8, P, c.seed); }
@@ -1578,14 +1590,18 @@ Object.assign(FX, {
       crack(c, bG.x, bG.y, r * 1.3, p[0], c.seed, 6, Math.min(1, f * 2));
       for(let i = 0; i < 4; i++){ const th = i * full / 4 + .4, d = r * (.4 + f * 1.2); g.alpha(1 - f, () => note(g, bG.x + Math.cos(th) * d, bG.y - r * .5 - f * r + Math.sin(th) * d * .4, r * .18, palettes.mind[2], '#2a1830')); } }
   },
+  // 테크노버스터: 등의 포가 빛을 모아 카세트 색 광선을 일직선으로 발사(나선 고리가 광선을 따라 흐름)
   '테크노버스터':{
-    cast(c){ const {g, a, f, r} = c, P = c.e.cassette != null ? C5.cass[c.e.cassette] : palettes.steel, end = lineEnd(c), ang = Math.atan2(end.y - a.y, end.x - a.x), d = Math.hypot(end.x - a.x, end.y - a.y) + r * 1.5;
-      if(f < .25){ converge(c, a.x, a.y, r * 1.3, P, f / .25, c.seed, 10); return; }
-      const q = (f - .25) / .75, w = r * .45 * (q < .7 ? 1 : (1 - q) / .3), cs = Math.cos(ang), sn = Math.sin(ang), L = d * Math.min(1, q * 3);
-      const band = (W, col) => g.poly([[a.x - sn * W, a.y + cs * W], [a.x + cs * L - sn * W, a.y + sn * L + cs * W], [a.x + cs * L + sn * W, a.y + sn * L - cs * W], [a.x + sn * W, a.y - cs * W]], col);
-      band(w + 1.5, P[0]); band(w, P[1]); band(w * .6, P[2]); band(w * .25, WHITE);
-      g.orb(a.x, a.y, r * .4, P); if(q < .15) g.flash(P[3], .12); },
-    hit(c){ const {g, b, f, r} = c, P = c.e.cassette != null ? C5.cass[c.e.cassette] : palettes.hyper; burst(c, b.x, b.y, r * .9, P, f, 8); }
+    cast(c){ const {g, a, f, r} = c, P = c.e.cassette != null ? C5.cass[c.e.cassette] : palettes.steel, end = lineEnd(c), ang = Math.atan2(end.y - a.y, end.x - a.x), d = Math.hypot(end.x - a.x, end.y - a.y) + r * 1.2;
+      const cs = Math.cos(ang), sn = Math.sin(ang), ox = a.x + cs * r * .45, oy = a.y - r * .25 + sn * r * .45;
+      if(f < .28){ const q = f / .28; converge(c, ox, oy, r * 1.4, P, q, c.seed, 12); g.orb(ox, oy, r * (.12 + q * .3), P); if((c.fr % 2) && q > .5) g.flash(P[2], .05); return; }
+      const q = (f - .28) / .72, grow = easeOut(q * 3.5), L = d * grow, fade = q < .7 ? 1 : (1 - q) / .3, w0 = r * .22 * fade, w1 = r * .5 * fade;
+      const band = (s0, s1, col) => g.poly([[ox - sn * s0, oy + cs * s0], [ox + cs * L - sn * s1, oy + sn * L + cs * s1], [ox + cs * L + sn * s1, oy + sn * L - cs * s1], [ox + sn * s0, oy - cs * s0]], col);
+      if(w1 > .5){ band(w0 + 1.5, w1 + 1.5, P[0]); band(w0, w1, P[1]); band(w0 * .6, w1 * .55, P[2]); band(w0 * .25, w1 * .22, WHITE);
+        for(let i = 0; i < 5; i++){ const t = ((q * 3 + i / 5) % 1) * L, w = lerp(w0, w1, t / Math.max(1, L)) * 1.5; g.ring(ox + cs * t, oy + sn * t, Math.max(1.5, Math.abs(sn) * w + r * .12), Math.max(1.5, Math.abs(cs) * w + r * .12), 1, P[3]); } }
+      g.orb(ox, oy, r * .42 * Math.max(.3, fade), P); if(q < .12) g.flash(P[3], .14); },
+    hit(c){ const {g, b, f, r} = c, P = c.e.cassette != null ? C5.cass[c.e.cassette] : palettes.hyper; if(f < .5) g.star(b.x, b.y, r * .5 * (1 - f), P[2], WHITE, P[0]); g.alpha(1 - f, () => g.ring(b.x, b.y, r * (.25 + f * .6), r * (.2 + f * .5), 2, P[2]));
+      if(c.e.cassette === 0) blaze(c, b.x, b.y + r * .2, r * .25 * (1 - f), P, 1); else if(c.e.cassette === 1 && f < .5) g.bolt(b.x - r * .5, b.y - r * .5, b.x + r * .4, b.y + r * .4, c.seed + c.fr, 1, P[1], WHITE, r * .2); else if(c.e.cassette === 2) shards(c, b.x, b.y, r * .8, C5.ice, f, c.seed, 5, .3); }
   },
   '크로스플레임':{
     cast(c){ const {g, b, bG, f, r, p} = c;
@@ -1629,7 +1645,11 @@ Object.assign(FX, {
     hit(c){ const {g, b, f, r} = c, P = palettes.steel; if(f < .4) g.star(b.x, b.y, r * .35, P[2], WHITE, P[0]); }
   },
   '부활':{ cast(c){ const {g, a, aG, f, r} = c, P = palettes.water; geyser(c, aG.x, aG.y, r * 1.8, r * .35, P, f); g.alpha(1 - f, () => g.ring(aG.x, aG.y, r * (.4 + f * .8), r * (.18 + f * .35), 2, P[3])); sparkles(c, a.x, a.y, r * .8, P, c.seed, 3); } },
-  '연막':{ cast(c){ const {a, f, r} = c; puffs(c, a.x, a.y, r * 1.1, ['#3a3a44', '#8a8a96', '#c8c8d0'], Math.min(1, f * 1.3), c.seed, 8, r * .2); } },
+  '연막':{ cast(c){ const {g, a, aG, f, r} = c; // 발밑에서 뭉게뭉게 피어오르는 연막
+    for(let i = 0; i < 9; i++){ const q = clamp(f * 1.4 - i * .05), th = i * full / 9 + rnd(c.seed, i), d = r * (.3 + easeOut(q) * .75), s = r * (.28 + .22 * rnd(c.seed, i + 4)) * (.6 + q * .6);
+      const x = aG.x + Math.cos(th) * d, y = aG.y - r * .2 + Math.sin(th) * d * .45 - q * r * (.4 + rnd(c.seed, i + 8) * .6);
+      g.alpha(.5 * (1 - f * .6), () => { g.disc(x, y, s * 1.2, s, '#b4b4c0'); g.disc(x - s * .2, y - s * .2, s * .8, s * .65, '#e2e2ea'); }); }
+    for(let i = 0; i < 5; i++){ const q = (f * 1.5 + i / 5) % 1; g.alpha(.4 * (1 - q), () => g.disc(aG.x + (rnd(c.seed, i + 20) - .5) * r * 1.4, aG.y - r * .3 - q * r * 1.6, r * (.2 + q * .3), r * (.16 + q * .25), '#d0d0da')); } } },
   '적응변화':{ cast(c){ const {g, a, f, r} = c; const pts = hexagon(g, a.x, a.y, r * .95, r * 1.0, Math.PI / 6 + f, 'rgba(0,0,0,0)'); g.alpha(1 - f * .6, () => { g.path([...pts, pts[0]], 2, C5.rainbow[(c.fr >> 1) % 4]); }); sparkles(c, a.x, a.y, r, palettes.cosmic, c.seed, 3); } },
   '눈여겨보기':{ cast(c){ const {g, b, f, r} = c, P = palettes.gold, y = b.y - r * 1.1, open = f < .2 ? f / .2 : f > .8 ? (1 - f) / .2 : 1;
     g.oval(b.x, y, r * .4 + 1, r * .22 * open + 1, 0, P[0]); g.oval(b.x, y, r * .4, r * .22 * open, 0, '#fff8e0'); if(open > .4) g.disc(b.x, y, r * .1, r * .1, P[0]);
@@ -1761,6 +1781,7 @@ Object.assign(FX, {
   },
   '불꽃 고조':{ cast(c){ const {aG, f, r} = c, P = palettes.flame; for(let i = 0; i < 5; i++){ const th = i * full / 5 + c.age * 6; blaze(c, aG.x + Math.cos(th) * r * .5, aG.y + Math.sin(th) * r * .2, r * .22 * Math.sin(f * Math.PI), P, i); } } },
   '브레이브버드':{
+    area:true,
     hit(c){ const {g, a, b, f, r} = c, P = C5.bluefire, k = easeOut(f / .4), x = lerp(a.x, b.x, k), y = lerp(a.y, b.y, k), cs = Math.cos(c.ang), sn = Math.sin(c.ang);
       if(f < .45){ for(let i = 1; i <= 6; i++){ const q = Math.max(0, k - i * .07); blaze(c, lerp(a.x, b.x, q), lerp(a.y, b.y, q) + r * .15, r * (.4 - i * .045), P, i); }
         const wing = s => { g.poly([[x, y], [x - cs * r * .6 - sn * s * r * 1.05, y - sn * r * .6 + cs * s * r * 1.05], [x - cs * r * 1.1 - sn * s * r * .4, y - sn * r * 1.1 + cs * s * r * .4]], P[0]); g.poly([[x, y], [x - cs * r * .55 - sn * s * r * .9, y - sn * r * .55 + cs * s * r * .9], [x - cs * r * .95 - sn * s * r * .35, y - sn * r * .95 + cs * s * r * .35]], P[2]); };

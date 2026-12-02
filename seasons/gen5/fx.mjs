@@ -43,4 +43,6 @@ export const attackFx = {};
 export const moveLift = {};
 export const quietCasts = ['부활'];
 export const quietTicks = ['저주','셸블레이드 출혈','베놈쇼크 중독','씨뿌리기 흡수'];
+// 바닥 범위를 칠하지 않는 표식·시너지 연출
+export const noZone = ['눈여겨보기','저주 낙인','영웅의십자','불꽃 고조','투지','연막','적응변화','부활'];
 export const healStyles = {'거대나무줄기':'leaf'};
