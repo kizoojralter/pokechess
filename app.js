@@ -130,6 +130,11 @@ const materials={체:['♥','체력'],공:['⚔','공격력'],특공:['✴','특
 const rarity=['','#a8b9ad','#84cf93','#74bce4','#c398e7','#f0c873'];
 const recipeMap=new Map(recipes.map(r=>[r.name,r]));
 const traitMap=new Map(traits.map(t=>[t.name,t]));
+// 시즌 고유 시너지(특정 기물끼리만 이어지는 능력): 시너지 칸에 함께 보이고 일반 시너지 수에는 세지 않습니다.
+const UNIQUE=season.uniqueTraits||[],uniqueMap=new Map(UNIQUE.map(t=>[t.name,t]));
+for(const t of UNIQUE)traitMap.set(t.name,{name:t.name,thresholds:t.thresholds,description:t.summary,unique:true});
+const traitHas=(name,id)=>uniqueMap.has(name)?uniqueMap.get(name).members.includes(id):!!byId.get(id)?.traits.includes(name);
+const uniqueIcon=name=>'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#3a2f12" stroke="#e8c65a" stroke-width="1.5"/><text x="10" y="14" font-size="11" font-weight="700" text-anchor="middle" fill="#f5dc8a" font-family="sans-serif">'+name[0]+'</text></svg>');
 const recipeOf=(a,b)=>recipes.find(r=>(r.a===a&&r.b===b)||(r.a===b&&r.b===a));
 const statsOf=piece=>getUnitStats({id:piece.id,form:piece.form,star:piece.star||1,items:piece.items||[]});
 const fnum=n=>Number.isFinite(Number(n))?Number(Number(n).toFixed(2)).toLocaleString('ko-KR'):'—';
@@ -140,7 +145,7 @@ function editable(){const p=myPlayer();return state.phase==='prep'&&p.hp>0&&!p.r
 function commerceOpen(){return editable()||(state.phase==='combat'&&myPlayer().hp>0)}
 function canSell(zone){return editable()||(zone==='bench'&&commerceOpen())}
 const TRAIT_ICON_ALIAS=season.traitIconAlias||{};
-function traitIcon(name){return '<img class="trait-icon" src="'+esc(asset('assets/traits/'+(TRAIT_ICON_ALIAS[name]||name)+'.png'))+'" alt="">'}
+function traitIcon(name){return '<img class="trait-icon" src="'+esc(uniqueMap.has(name)?uniqueIcon(name):asset('assets/traits/'+(TRAIT_ICON_ALIAS[name]||name)+'.png'))+'" alt="">'}
 function itemIcon(name){const mat=materials[name];return mat?'<img class="material-icon" src="'+esc(asset('assets/components/'+name+'.png'))+'" title="'+esc(mat[1])+'" alt="">':'<img class="item-icon" src="'+esc(asset('assets/items/'+name+'.png'))+'" alt="">'}
 function noteText(n){return Array.isArray(n)?n.join(' · '):typeof n==='string'?n:''}
 function traitCount(p){
@@ -148,8 +153,10 @@ function traitCount(p){
   for(const id of new Set(p.board.filter(Boolean).map(unitId))){
     for(const t of byId.get(id)?.traits||[])c.set(t,(c.get(t)||0)+1);
   }
+  const ids=new Set(p.board.filter(u=>u&&!u.obj).map(unitId));
+  for(const t of UNIQUE){const n=t.count?t.count(ids):t.members.filter(id=>ids.has(id)).length;if(n)c.set(t.name,n)}
   return [...c].map(([name,distinct])=>{
-    const bonus=Number(p.training?.[name]||0),count=distinct+bonus;
+    const bonus=uniqueMap.has(name)?0:Number(p.training?.[name]||0),count=distinct+bonus;
     const thresholds=traitMap.get(name)?.thresholds||[];
     return {name,count,distinct,bonus,thresholds,level:thresholds.filter(x=>x<=count).length,next:thresholds.find(x=>x>count)};
   }).sort((a,b)=>b.level-a.level||b.count-a.count||a.name.localeCompare(b.name,'ko'));
@@ -166,12 +173,12 @@ function traitSteps(t){
   return t.thresholds.map((v,i)=>'<i class="'+(i===t.level-1?'cur':i<t.level?'on':'')+'">'+v+'</i>').join('<em>›</em>');
 }
 function traitBody(name,row,compact=false){
-  const t=traitMap.get(name),ui=traitTiers[name]||{summary:noteText(traitNotes[name])||t.description,tiers:[]};
+  const t=traitMap.get(name),ui=uniqueMap.get(name)||traitTiers[name]||{summary:noteText(traitNotes[name])||t.description,tiers:[]};
   const count=row?.count||0,level=row?.level||0;
   const tiers=t.thresholds.map((v,i)=>'<li class="'+(i===level-1?'cur':i<level?'on':'')+'"><b>('+v+')</b><span>'+esc(ui.tiers[i]||'')+'</span></li>').join('');
   const deployed=new Set(),owned=new Set();
   if(state&&['prep','combat'].includes(state.phase)){for(const u of viewed().board.filter(Boolean))deployed.add(unitId(u));for(const u of [...viewed().board,...viewed().bench].filter(Boolean)){owned.add(unitId(u));if(u.id===EEVEE)for(const [f] of EEVEE_FORMS)owned.add(f)}}
-  const roster=allUnits.filter(u=>u.traits.includes(name)).sort((a,b)=>a.cost-b.cost);
+  const roster=allUnits.filter(u=>uniqueMap.has(name)?!u.form&&traitHas(name,u.id):u.traits.includes(name)).sort((a,b)=>a.cost-b.cost);
   const extra=state&&season.traitStatus?season.traitStatus(name,viewed()):'';
   return '<p class="trait-summary">'+esc(ui.summary)+'</p>'+(extra?'<p class="trait-status">'+esc(extra)+'</p>':'')+'<ol class="trait-tiers">'+tiers+'</ol>'+
     '<div class="trait-roster">'+roster.map(u=>'<button class="trait-unit '+(deployed.has(u.id)?'on':owned.has(u.id)?'own':'')+'" '+(compact?'':'data-unit="'+esc(u.id)+'"')+' style="--tier:'+rarity[u.cost]+'" title="'+esc(speciesAt(u.id,1).name+' · '+u.cost+'코스트')+'">'+picture(u.id,'tip-art')+'<small>'+esc(speciesAt(u.id,1).name)+'</small></button>').join('')+'</div>';
@@ -260,7 +267,7 @@ function unitDetail(arg,selectedStar){
   sheetPiece={...initial,star:initial.star||1,items:[...(initial.items||[])]};
   const p={...sheetPiece,star:selectedStar||sheetPiece.star},u=byId.get(p.id),species=speciesAt(p.id,p.star);
   const rows=getStarProgression(p);
-  modal(species.name,'<div class="unit-sheet"><div class="unit-cover" style="--tone:'+rarity[u.cost]+'">'+picture(p.id,'',p.star)+'<span>'+'★'.repeat(p.star)+'</span></div><div><div class="type-line">'+u.cost+'코스트 · '+roleTag(u.role)+' · '+esc(u.id)+' 계열</div><h3>'+esc(species.name)+'</h3><div class="tags">'+u.traits.map(t=>'<button class="tag" data-trait="'+esc(t)+'">'+traitIcon(t)+' '+esc(t)+'</button>').join('')+'</div></div></div>'+statGrid(p)+
+  modal(species.name,'<div class="unit-sheet"><div class="unit-cover" style="--tone:'+rarity[u.cost]+'">'+picture(p.id,'',p.star)+'<span>'+'★'.repeat(p.star)+'</span></div><div><div class="type-line">'+u.cost+'코스트 · '+roleTag(u.role)+' · '+esc(u.id)+' 계열</div><h3>'+esc(species.name)+'</h3><div class="tags">'+[...u.traits,...UNIQUE.filter(t=>t.members.includes(u.id)).map(t=>t.name)].map(t=>'<button class="tag" data-trait="'+esc(t)+'">'+traitIcon(t)+' '+esc(t)+'</button>').join('')+'</div></div></div>'+statGrid(p)+
     '<article class="technique"><h3>'+esc(u.skill)+'</h3><p>'+esc(u.description)+'</p><p class="formula">'+esc(skillText(p,rows))+'</p><details class="skill-base"><summary>1성 기술 동작과 계수</summary><p>'+esc(skillFormula(p.id))+'</p></details><button type="button" class="lightbtn" data-preview-move="'+esc(u.id)+'" data-preview-star="'+p.star+'">기술 미리보기</button></article>'+
     evolutionTable(p,rows)+(p.items?.length?'<h3 class="mini-title">장착 아이템</h3>'+p.items.map(a=>'<button class="item-chip" data-item-info="'+esc(a)+'">'+itemIcon(a)+esc(a)+'</button>').join(''):''));
 }
@@ -647,7 +654,7 @@ function traitTip(anchor,pin=false){
   hudTip.innerHTML='<div class="trait-sheet compact">'+traitHead(name,row)+traitBody(name,row,true)+'</div>';
   hudTip.hidden=false;placeTip(anchor);tipPinned=pin?anchor:null;
   clearHighlights();
-  const has=id=>byId.get(id)?.traits.includes(name);
+  const has=id=>traitHas(name,id);
   for(const tile of document.querySelectorAll('.tile[data-zone][data-seat="'+viewed().seat+'"]')){const u=viewed()[tile.dataset.zone]?.[Number(tile.dataset.slot)];if(u&&has(unitId(u)))tile.classList.add('trait-hl')}
   for(const card of document.querySelectorAll('.shop-unit')){const id=card.querySelector('[data-offer-id]')?.dataset.offerId;if(id&&has(id))card.classList.add('trait-hl')}
   $('#arena-shell')?.classList.add('trait-focus');$('.shop-deck')?.classList.add('trait-focus');

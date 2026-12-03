@@ -7,6 +7,7 @@ import {unitPower} from './ai-power.mjs';
 import * as traitText from './trait-text.mjs';
 import {rules} from './battle-rules.mjs';
 import * as fx from './fx.mjs';
+import {uniqueTraits} from './unique.mjs';
 import {decorateBoard, afterCombat, traitStatus, syncPlayer} from './game-rules.mjs';
 
 export default {
@@ -28,6 +29,7 @@ export default {
   decorateBoard,
   afterCombat,
   traitStatus,
+  uniqueTraits,
   syncPlayer,
   formSprites:{'큐레무:화이트큐레무':'화이트큐레무','큐레무:블랙큐레무':'블랙큐레무','불비달마:달마모드':'불비달마-달마모드','메로엣타:스텝폼':'메로엣타-스텝폼'},
   previewTargets:['곤율거니','암팰리스','늑골라'],

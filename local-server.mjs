@@ -290,7 +290,7 @@ function autoPlace(p){
     const {u, i} = options[0], f = free(), melee = unitOf(u).traits && /탱커|전사|암살자/.test(byId.get(u.id).role);
     const at = (melee ? f.front : f.back) ?? f.any;
     if(at == null || at < 0) break;
-    p.board[at] = u; p.bench[i] = null;
+    p.board[at] = u; p.bench[i] = null; u.placed = p.placeSeq = (p.placeSeq || 0) + 1;
   }
 }
 

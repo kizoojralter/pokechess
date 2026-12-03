@@ -56,7 +56,11 @@ export function applyRosterAction(p,d){
       check(!((u.obj&&d.to==='bench')||(v?.obj&&d.from==='bench')),'거대나무줄기는 대기석에 둘 수 없습니다.');
       check(d.from!=='bench'||d.to!=='board'||v||count(p.board)<p.level,'배치 한도에 도달했습니다.');
       check(d.from!=='board'||d.to!=='bench'||!v||count(p.board)<=p.level,'배치 한도에 도달했습니다.');
-      p[d.from][d.slot]=v;p[d.to][d.dest]=u;break;
+      p[d.from][d.slot]=v;p[d.to][d.dest]=u;
+      // 배치 순서(5세대 성검사: 별이 같으면 가장 나중에 배치한 기물이 강화)
+      if(d.to==='board')u.placed=p.placeSeq=(p.placeSeq||0)+1;
+      if(v&&d.from==='board')v.placed=p.placeSeq=(p.placeSeq||0)+1;
+      break;
     }
     case 'sell':{
       const u=slotAt(p,d.from,d.slot);check(u,'빈 칸입니다.');check(!u.obj,'거대나무줄기는 판매할 수 없습니다.');
