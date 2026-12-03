@@ -422,7 +422,7 @@ function settle(room){
   beginRound(room, round + 1);
 }
 // Final roster for the standings screen: the board as it stood when the player was knocked out / won.
-function snapshotFinal(room, p){ p.final = {round:room.round, level:p.level, board:p.board.filter(Boolean).map(u => ({id:u.id, form:u.form, star:u.star, items:[...(u.items || [])]}))}; }
+function snapshotFinal(room, p){ p.final = {round:room.round, level:p.level, board:p.board.filter(u => u && !u.obj).map(u => ({id:u.id, form:u.form, star:u.star, items:[...(u.items || [])]}))}; }
 function eliminate(room){
   const dead = room.players.filter(p => p.hp <= 0 && p.place == null);
   const alive = room.players.filter(p => p.hp > 0);
@@ -553,7 +553,7 @@ function act(room, p, d){
       if(!(live || combat)) fail('지금은 아이템을 사용할 수 없습니다.');
       const tool = a === 'equip' ? p.items[d.item] : null;
       if(tool === '재조합기'){
-        const u = p[d.from]?.[d.slot]; if(!u) fail('포켓몬을 선택하세요.'); if(!u.items.length) fail('장착한 아이템이 없습니다.');
+        const u = p[d.from]?.[d.slot]; if(!u || u.obj) fail('포켓몬을 선택하세요.'); if(!u.items.length) fail('장착한 아이템이 없습니다.');
         p.items.splice(d.item, 1);
         // Same type in, same type out: components become other components, finished items other finished items.
         p.items.push(...u.items.map(n => components.includes(n) ? pick(components.filter(c => c !== n)) : pick(finished.filter(c => c !== n))));
@@ -798,6 +798,8 @@ function offerScore(room, p, id){
   return v;
 }
 function aiPrep(room, p){
+  // 시즌 물체(거대나무줄기)는 AI 계산에서 빼고, 이어지는 syncSeason이 다시 세웁니다.
+  p.board = p.board.map(u => u?.obj ? null : u);
   const v2 = p.aiV !== 1;
   CUR_V = p.aiV ?? 5; CUR_STAGE = room.stageInfo.stage; CUR_GOAL = p.goal || [];
   try{

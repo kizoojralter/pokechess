@@ -1,4 +1,4 @@
-// 5세대 게임 규칙(전투 밖): 거대나무줄기 배치, 쌓아올리기·원시의힘 영구 중첩, 벌레 보상, 눈여겨보기 복사.
+// 5세대 게임 규칙(전투 밖): 거대나무줄기(직접 배치하는 물체), 쌓아올리기·원시의힘 영구 중첩, 벌레 보상, 눈여겨보기 복사.
 // 플레이어별 저장 공간: p.seasonState = {stacks:{기물:중첩}, ancient:늑골라 방어, bug:점수, bugStep:받은 보상 수, notes:[...]}
 
 const BOARD_W = 7;
@@ -7,10 +7,38 @@ const hexDist = (a, b) => { const A = axial(a), B = axial(b), q = A.q - B.q, r =
 const level = (api, p, name) => { const n = api.getTraitCounts(p.board, p.training)[name] || 0; return (api.traitTable.get(name) || []).filter(x => n >= x).length; };
 const state = p => p.seasonState ??= {};
 const note = (p, text) => { const s = state(p); (s.notes ??= []).push(text); if(s.notes.length > 6) s.notes.shift(); };
-const TREE = {count:[0, 1, 1, 2, 3], hp:[0, 700, 1000, 1400, 2000]};
+const TREE = {count:[0, 1, 1, 2, 3], hp:[0, 350, 550, 800, 1100]};
 const BUG = [[8, '골드 3'], [18, '재료'], [30, '재조합기 + 골드 4'], [45, '완성 아이템'], [65, '4코스트 2성']];
 
-// 전투에 나가는 보드: 중첩 정보를 붙이고 풀 시너지 줄기를 빈 칸에 세웁니다.
+// 거대나무줄기는 필드의 기물(obj)로 놓입니다. 풀 단계에 맞춰 수를 맞추고, 새 줄기는 풀 포켓몬 곁 빈 칸에 세웁니다.
+// 플레이어는 전투 준비 때 줄기를 옮길 수 있습니다(대기석·판매·아이템 불가, 배치 한도 제외).
+export function syncPlayer(api){
+  const {p, allUnits} = api, byId = new Map(allUnits.map(u => [u.id, u]));
+  if(!p?.board) return;
+  for(let i = 0; i < p.bench.length; i++) if(p.bench[i]?.obj) p.bench[i] = null;
+  const want = TREE.count[level(api, p, '풀')] || 0;
+  const trees = p.board.map((u, i) => u?.obj ? i : -1).filter(i => i >= 0);
+  // 줄어들면 나중에 생긴 줄기부터 치웁니다.
+  trees.sort((a, b) => (p.board[b].k ?? 0) - (p.board[a].k ?? 0));
+  while(trees.length > want) p.board[trees.shift()] = null;
+  const used = new Set(p.board.filter(u => u?.obj).map(u => u.k));
+  for(let n = trees.length; n < want; n++){
+    const occupied = new Set(p.board.map((u, i) => u ? i : -1).filter(i => i >= 0));
+    const grassAt = p.board.map((u, i) => u && !u.obj && byId.get(u.id)?.traits.includes('풀') ? i : -1).filter(i => i >= 0);
+    let best = -1, score = -Infinity;
+    for(let i = 0; i < p.board.length; i++){
+      if(occupied.has(i)) continue;
+      const g = grassAt.filter(j => hexDist(i, j) <= 1).length, a = [...occupied].filter(j => hexDist(i, j) <= 1).length;
+      const v = g * 3 + a - Math.floor(i / BOARD_W) * .3;
+      if(v > score){ score = v; best = i; }
+    }
+    if(best < 0) break;
+    let k = 0; while(used.has(k)) k++; used.add(k);
+    p.board[best] = {id:'거대나무줄기', uid:'tree-' + p.seat + '-' + k, k, star:1, items:[], obj:true};
+  }
+}
+
+// 전투에 나가는 보드: 중첩 정보를 붙이고, 놓인 줄기에 풀 단계·스테이지에 맞는 체력을 줍니다.
 export function decorateBoard(api){
   const {p, board, allUnits, stage} = api, s = state(p), byId = new Map(allUnits.map(u => [u.id, u]));
   for(const piece of board){
@@ -20,23 +48,11 @@ export function decorateBoard(api){
     if(piece.id === '늑골라' && s.ancient) piece.ancient = s.ancient;
   }
   const grass = level(api, p, '풀');
-  const count = TREE.count[grass] || 0;
-  if(!count) return board;
-  const hp = Math.round(TREE.hp[grass] * (1 + .1 * Math.max(0, (stage?.stage || 1) - 1)));
-  const occupied = new Set(board.map((u, i) => u ? i : -1).filter(i => i >= 0));
-  const grassAt = board.map((u, i) => u && byId.get(u.id)?.traits.includes('풀') ? i : -1).filter(i => i >= 0);
-  const unitsAt = [...occupied];
-  for(let k = 0; k < count; k++){
-    let best = -1, score = -Infinity;
-    for(let i = 0; i < board.length; i++){
-      if(occupied.has(i)) continue;
-      const g = grassAt.filter(j => hexDist(i, j) <= 1).length, a = unitsAt.filter(j => hexDist(i, j) <= 1).length;
-      const v = g * 3 + a - Math.floor(i / BOARD_W) * .3;
-      if(v > score){ score = v; best = i; }
-    }
-    if(best < 0) break;
-    board[best] = {id:'거대나무줄기', uid:'tree-' + p.seat + '-' + k, star:1, items:[], obj:true, hp, pos:best};
-    occupied.add(best); unitsAt.push(best);
+  const hp = Math.round((TREE.hp[grass] || 0) * (1 + .1 * Math.max(0, (stage?.stage || 1) - 1)));
+  let left = TREE.count[grass] || 0;
+  for(let i = 0; i < board.length; i++){
+    if(!board[i]?.obj) continue;
+    if(left-- > 0) board[i] = {...board[i], hp, pos:i}; else board[i] = null;
   }
   return board;
 }

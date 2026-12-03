@@ -4,7 +4,7 @@ import {economy,saleValue} from './economy.mjs';
 export class RosterError extends Error {}
 const byId=new Map(units.map(u=>[u.id,u]));
 const {xpCost}=economy;
-const count=a=>a.filter(Boolean).length;
+const count=a=>a.filter(u=>u&&!u.obj).length; // 시즌 물체(5세대 거대나무줄기)는 배치 한도에서 빠집니다
 const check=(ok,message)=>{if(!ok)throw new RosterError(message)};
 export const recipe=(a,b)=>recipes.find(r=>(r.a===a&&r.b===b)||(r.b===a&&r.a===b));
 export function placePurchase(p,piece,deferred){
@@ -53,16 +53,17 @@ export function applyRosterAction(p,d){
   switch(d.action){
     case 'move': {
       const u=slotAt(p,d.from,d.slot),v=slotAt(p,d.to,d.dest);check(u,'빈 칸입니다.');
+      check(!((u.obj&&d.to==='bench')||(v?.obj&&d.from==='bench')),'거대나무줄기는 대기석에 둘 수 없습니다.');
       check(d.from!=='bench'||d.to!=='board'||v||count(p.board)<p.level,'배치 한도에 도달했습니다.');
       check(d.from!=='board'||d.to!=='bench'||!v||count(p.board)<=p.level,'배치 한도에 도달했습니다.');
       p[d.from][d.slot]=v;p[d.to][d.dest]=u;break;
     }
     case 'sell':{
-      const u=slotAt(p,d.from,d.slot);check(u,'빈 칸입니다.');
+      const u=slotAt(p,d.from,d.slot);check(u,'빈 칸입니다.');check(!u.obj,'거대나무줄기는 판매할 수 없습니다.');
       p.gold+=saleValue(byId.get(u.id).cost,u.star);p.items.push(...u.items);
       p[d.from][d.slot]=null;refillBench(p);return u;
     }
-    case 'equip':{const u=slotAt(p,d.from,d.slot);check(u,'포켓몬을 선택하세요.');equip(p,u,d.item);break;}
+    case 'equip':{const u=slotAt(p,d.from,d.slot);check(u&&!u.obj,'포켓몬을 선택하세요.');equip(p,u,d.item);break;}
     case 'combine':combine(p,d.first,d.second);break;
     default:throw new RosterError('알 수 없는 기물 조작입니다.');
   }

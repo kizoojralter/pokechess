@@ -439,7 +439,7 @@ function arenaShell(display,showFight,enemy) {
     '<div id="prep-actors" '+(prep?'':'hidden')+'>'+wild+(prep?display.board.map((p,i)=>pieceCell('board',i,p,display)).join(''):'')+'</div>'+
     '<div id="fight" '+(showFight?'':'hidden')+'></div><div id="loot-orbs">'+orbLayer(display)+'</div></div><div class="arena-caption"><div id="arena-identity">'+
     (mine?'<b>'+esc(display.name)+'</b>':'<button data-scout="'+state.me+'">내 전장 복귀 <kbd>Space</kbd></button>')+
-    '<small>'+esc(prep?display.board.filter(Boolean).length+' / '+display.level+' 배치':pending?'정찰 연결 중':'자동 전투')+'</small></div>'+
+    '<small>'+esc(prep?display.board.filter(u=>u&&!u.obj).length+' / '+display.level+' 배치':pending?'정찰 연결 중':'자동 전투')+'</small></div>'+
     '<span id="round-result" class="round-result" title="'+esc(recap)+'">'+esc(recap)+'</span>'+'<div id="arena-feed"></div></div></div>';
 }
 function shopCard(id,slot,p,can){

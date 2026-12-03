@@ -1378,11 +1378,17 @@ Object.assign(FX, {
       for(let i = 0; i < 6; i++){ const q = (f * 2 + i / 6) % 1, x = a.x + (i - 2.5) * r * .25; g.seg(x, a.y + r * .3 - q * r * 1.4, x, a.y + r * .3 - q * r * 1.4 - r * .3, 2, i % 2 ? '#ff6a3a' : '#ffc070'); } }
   },
   '와일드볼트':{
-    hit(c){ const {g, a, b, f, r, p} = c;
-      if(f < .6){ for(let i = 0; i < 3; i++){ const th = c.fr * 1.1 + i * 2.1; g.bolt(a.x, a.y, a.x + Math.cos(th) * r * .8, a.y + Math.sin(th) * r * .6, c.seed + c.fr + i, 1, p[1], WHITE, r * .15); }
-        g.bolt(a.x, a.y, b.x, b.y, c.seed + c.fr * 3, 3, p[1], WHITE, r * .3); }
-      if(f < .15) g.flash(p[3], .14);
-      if(f > .2){ const q = (f - .2) / .8; burst(c, b.x, b.y, r * 1.2, p, q, 10); crack(c, b.x, b.y + r * .3, r * 1.2, p[0], c.seed, 6, q); } }
+    // 몸에 전기를 둘러 일반 공격을 강화(자기 자리)
+    cast(c){ const {g, a, f, r, p} = c;
+      for(let i = 0; i < 4; i++){ const th = c.fr * .9 + i * 1.57; g.bolt(a.x, a.y - r * .3, a.x + Math.cos(th) * r * .9, a.y - r * .3 + Math.sin(th) * r * .7, c.seed + c.fr + i, 1, p[1], WHITE, r * .15); }
+      if(f < .2) g.flash(p[3], .12);
+      sparkles(c, a.x, a.y - r * .4, r, p, c.seed, 4); }
+  },
+  '와일드볼트 연쇄':{
+    // 맞은 적에게서 다음 적으로 튀는 번개
+    cast(c){ const {g, a, b, f, r, p} = c;
+      if(f < .55) g.bolt(a.x, a.y, b.x, b.y, c.seed + c.fr * 3, 2, p[1], WHITE, r * .25);
+      if(f > .15) burst(c, b.x, b.y, r * .9, p, (f - .15) / .85, 7); }
   },
   '드래곤크루':{
     hit(c){ const {g, b, f, r, p} = c; for(let i = 0; i < 3; i++){ const k = clamp((f - i * .05) / .35), o = (i - 1) * r * .38;

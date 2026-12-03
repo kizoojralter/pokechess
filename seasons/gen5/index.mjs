@@ -7,7 +7,7 @@ import {unitPower} from './ai-power.mjs';
 import * as traitText from './trait-text.mjs';
 import {rules} from './battle-rules.mjs';
 import * as fx from './fx.mjs';
-import {decorateBoard, afterCombat, traitStatus} from './game-rules.mjs';
+import {decorateBoard, afterCombat, traitStatus, syncPlayer} from './game-rules.mjs';
 
 export default {
   title:'하나 배틀 아레나',
@@ -28,6 +28,7 @@ export default {
   decorateBoard,
   afterCombat,
   traitStatus,
+  syncPlayer,
   formSprites:{'큐레무:화이트큐레무':'화이트큐레무','큐레무:블랙큐레무':'블랙큐레무','불비달마:달마모드':'불비달마-달마모드','메로엣타:스텝폼':'메로엣타-스텝폼'},
   previewTargets:['곤율거니','암팰리스','늑골라'],
   traitColors:{불:'#fc996e',풀:'#9ed496',물:'#8cc4f0',전기:'#e8cb70',비행:'#b6c8f0',벌레:'#bcd27a',격투:'#e0a080',드래곤:'#a4a4e2'},
