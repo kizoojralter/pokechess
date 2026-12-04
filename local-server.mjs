@@ -632,6 +632,42 @@ function connected(list, u, goal = CUR_GOAL, training){
   const counts = getTraitCounts(list, training);
   return unitOf(u).traits.some(t => { const th = traitTable.get(t) || []; if(th.length === 1 && th[0] === 1) return false; return goal.includes(t) || (counts[t] || 0) >= th[0]; });
 }
+// 리롤 목표(롤체 리롤 운영): 1·2코 중 '이미 가진 장수'가 많고 풀에 9장을 채울 만큼 남은 기물.
+// 목표 시너지에 들면 가산. 3-1(1코)·3-2(2코)에 굳히고, 그 뒤에는 풀이 막힐 때만 바꿉니다.
+function ownedCopies(p, id){ return [...p.board, ...p.bench].filter(u => u && u.id === id).reduce((n, u) => n + copiesOf(u), 0); }
+function rerollPick(room, p){
+  const goal = p.goal || [];
+  return units.filter(u => u.cost <= 2).map(u => {
+    const have = ownedCopies(p, u.id), left = room.pool[u.id] || 0;
+    if(have >= 9 || have + left < 9) return null;
+    // 롤체처럼 주 캐리는 아이템을 들 딜러(탱커가 아닌 기물)를 우선합니다.
+    const v = have * 3 + (goal.some(t => u.traits.includes(t)) ? 5 : 0) + (unitPower[u.id]?.[2] ?? 6) * .6 - (u.cost === 2 ? .5 : 0) + (roleOf(u.id) === 'tank' ? -6 : 3);
+    return {id:u.id, cost:u.cost, v};
+  }).filter(Boolean).sort((a, b) => b.v - a.v);
+}
+function updateRerollTargets(room, p){
+  if(p.plan !== 'reroll' || p.rerollDone) return;
+  const s = room.stageInfo;
+  const done = id => ownedCopies(p, id) >= 9;
+  const blocked = id => !done(id) && ownedCopies(p, id) + (room.pool[id] || 0) < 9;
+  const locked = p.rerollLocked && (p.rerollTargets || []).length;
+  if(!locked || (p.rerollTargets || []).some(blocked)){
+    const list = rerollPick(room, p).filter(x => !(p.rerollTargets || []).includes(x.id) || !blocked(x.id));
+    const main = list[0];
+    if(main){
+      // 보조 목표는 이미 5장 이상 모아 쉽게 3성이 될 때만(롤체: '7장이면 슬로우롤로 충분')
+      const second = list.find(x => x.id !== main.id && ownedCopies(p, x.id) >= 5 && x.cost <= main.cost + 1);
+      p.rerollTargets = second ? [main.id, second.id] : [main.id];
+      p.rerollCost = Math.max(...p.rerollTargets.map(id => byId.get(id).cost));
+    }
+  }
+  if(s.stage >= 3 && s.step >= (p.rerollCost === 1 ? 1 : 2)) p.rerollLocked = true;
+  // 목표를 다 맞추면(주 캐리 3성, 보조는 3성 또는 4-1 이후) 리롤 종료 → 레벨을 따라잡습니다.
+  const t = p.rerollTargets || [];
+  if(t.length && done(t[0]) && (t.length === 1 || done(t[1]) || s.stage >= 4)) p.rerollDone = true;
+  // 못 맞췄으면 접는 시점: 1코는 4-2, 2코는 4-1에 마지막으로 굴린 뒤 다음 라운드부터 일반 운영
+  if((p.rerollCost === 1 ? s.stage > 4 || (s.stage === 4 && s.step >= 3) : s.stage > 4 || (s.stage === 4 && s.step >= 2)) && !p.rerollDone) p.rerollDone = true;
+}
 // v4: standard TFT curve (4 @2-1, 5 @2-5, 6 @3-2, 7 @4-1, 8 @4-2, 9 @5-5).
 // Win streak → level a round early to keep it; lose streak with healthy HP → hold
 // levels and bank interest (avoid the "mushy middle"); reroll → stay low and slow roll.
@@ -645,7 +681,12 @@ function targetLevelV4(room, p){
   // Behind on HP late in stage 3: go to 7 before an all-in roll (better 3/4-cost odds than rolling out at 6).
   if(p.hp <= 28 && st === 3 && step >= 5) lv = Math.max(lv, 7);
   if(p.plan === 'fast8' && st === 5) lv = Math.max(lv, step >= 2 ? 9 : 8);
-  if(p.plan === 'reroll' && !p.rerollDone && st <= 4) lv = Math.min(lv, st === 2 ? 4 : 6);
+  if(p.plan === 'reroll' && !p.rerollDone && st <= 4){
+    // 롤체 리롤: 1코는 2단계·3-1을 4레벨로 버티고(3-1에 크게 굴림) 이후 5레벨에서 50 위로 슬로우롤.
+    // 2코는 3-2에 6레벨을 찍고 6레벨에서 슬로우롤. 4-1까지 못 맞추면 크게 굴린 뒤 7로.
+    if(p.rerollCost === 1) lv = Math.min(lv, st === 2 || (st === 3 && step === 1 && !p.rerollBig) ? 4 : 5);
+    else lv = Math.min(lv, st === 2 ? 5 : st === 3 && step === 1 ? 5 : st === 4 && p.rerollBig ? 7 : 6);
+  }
   if(p.hp <= 15) lv = Math.min(E.maxLevel, lv + 1);
   return Math.min(E.maxLevel, lv);
 }
@@ -769,6 +810,8 @@ function offerScore(room, p, id){
   // v5: a high-cost unit that links into nothing we play is a lonely 1★ — only worth it as a pair/2★ project.
   const linked = CUR_V < 5 || same.length || connected([...p.board.filter(Boolean), newcomer], newcomer);
   if(p.plan === 'reroll' && data.cost <= 2 && !p.rerollDone) v += 2.5;
+  // 리롤 목표 기물은 장수가 곧 힘: 9장까지 무조건 삽니다(주 목표 > 보조 목표).
+  if(CUR_V >= 4 && p.plan === 'reroll' && !p.rerollDone && (p.rerollTargets || []).includes(id) && ownedCopies(p, id) < 9) v += id === p.rerollTargets[0] ? 14 : 10;
   v += data.cost * (p.level >= 7 ? 1.2 : p.level >= 5 ? .6 : .2) * (linked ? 1 : .35);
   if(data.cost > p.level - 2 && p.level < 7) v -= 2;
   if(CUR_V >= 4){
@@ -857,10 +900,14 @@ function aiPrep(room, p){
     const roll7 = K.roll7 && s.stage === 3 && s.step >= 2 && p.level >= 7 && p.hp <= K.roll7;
     const v4 = CUR_V >= 4;
     // v4 roll points: reroll → one big roll at 3-2 then slow roll above 50; standard → 4-2 at 8, then at 9.
-    const rerollRoll = p.plan === 'reroll' && !p.rerollDone && (v4 ? s.stage >= 3 && (s.step >= 2 || s.stage >= 4) && !p.rerollBig : s.stage >= 2);
+    if(v4) updateRerollTargets(room, p);
+    const rr = p.plan === 'reroll' && !p.rerollDone;
+    // 리롤 크게 굴리기: 1코는 3-1(4레벨, 1코 확률이 가장 좋을 때), 2코는 3-2에 못 맞췄을 때가 아니라 4-1(마지막 기회)
+    const rerollRoll = rr && (v4 ? !p.rerollBig && (p.rerollCost === 1 ? s.stage === 3 && s.step === 1 : s.stage >= 4) : s.stage >= 2);
     const rollDown = stabilise || roll7 || p.hp <= (v4 ? 22 : 25) || (p.level >= tl && (p.plan === 'reroll' ? rerollRoll : p.level >= 9 || (p.level >= 8 && s.stage >= 4)));
     if(v4 && rerollRoll && rollDown) p.rerollBig = true;
-    const keep = () => v4 && rollDown && !roll7 && p.hp > 15 && s.stage === 3 && p.level < 7 ? Math.max(20, E.xpFee * 3) : p.hp <= 15 ? 0 : rollDown ? (p.hp <= 25 ? 10 : stabilise ? (K.stabKeep ?? 30) : 20) : Math.min(K.cap ?? 50, 10 * Math.floor(p.gold / 10));
+    // 리롤 굴림은 1코 30골드(다음 두 라운드에 50 복구), 2코 마지막 굴림은 20골드까지. 평소엔 50 위로만 슬로우롤.
+    const keep = () => v4 && rr && rerollRoll && rollDown && p.hp > 15 ? (p.rerollCost === 1 ? 30 : 20) : v4 && rollDown && !roll7 && p.hp > 15 && s.stage === 3 && p.level < 7 ? Math.max(20, E.xpFee * 3) : p.hp <= 15 ? 0 : rollDown ? (p.hp <= 25 ? 10 : stabilise ? (K.stabKeep ?? 30) : 20) : Math.min(K.cap ?? 50, 10 * Math.floor(p.gold / 10));
     for(let guard = 0; guard < 60; guard++){
       const roster = [...p.board, ...p.bench].filter(Boolean);
       // 1) Level when on curve (and never break interest early unless behind on HP).
@@ -881,11 +928,14 @@ function aiPrep(room, p){
       // 3) Roll when rolling down, otherwise only with excess gold above the 50 cap.
       // v4: gold above the 50 cap levels up first (unless slow rolling a reroll comp), then rolls.
       if(v4 && !rollDown && p.gold - E.xpFee >= 50 && p.level < E.maxLevel && s.stage >= 2 && !(p.plan === 'reroll' && !p.rerollDone) && p.level < tl + 1){ p.gold -= E.xpFee; grantXp(p, E.xpBuy); continue; }
-      const excess = p.gold - E.rerollFee >= keep() && (rollDown || p.gold >= (v4 ? 52 : 54));
+      // 리롤 슬로우롤: 목표 레벨에 도달한 뒤 50골드 위로만(이자 유지)
+      const slow = v4 && rr && p.level >= tl && s.stage >= 3 && p.gold - E.rerollFee >= 50;
+      const excess = p.gold - E.rerollFee >= keep() && (rollDown || slow || p.gold >= (v4 ? 52 : 54));
       if(excess){ aiBoard(room, p); trimBench(room, p, 6); p.gold -= E.rerollFee; rollShop(room, p); p.aiStats = {rolls:(p.aiStats?.rolls || 0) + 1}; continue; }
       break;
     }
-    if(p.plan === 'reroll' && !p.rerollDone && [...p.board, ...p.bench].filter(u => u && u.star === 3).length >= 2) p.rerollDone = true;
+    if(v4) updateRerollTargets(room, p);
+    else if(p.plan === 'reroll' && !p.rerollDone && [...p.board, ...p.bench].filter(u => u && u.star === 3).length >= 2) p.rerollDone = true;
     if(v2){ aiBoard(room, p); if(CUR_V >= 4){ carryHandover(room, p); aiBoard(room, p); } aiTools(p); }
     aiItems(p); aiBoard(room, p);
     if(CUR_V >= 4 && s.stage >= 2){
@@ -911,7 +961,7 @@ function aiPrep(room, p){
 function boardValue(p){ return p.board.filter(Boolean).reduce((n, u) => n + power(u), 0) + traitScore(p.board, p.training) * 1.5; }
 function keepScore(p, u){
   const roster = [...p.board, ...p.bench].filter(Boolean);
-  return power(u) + (CUR_V >= 4 && u.id === p.lateCarry ? 6 : 0) + (roster.filter(v => v.id === u.id && v.star === u.star).length >= 2 ? 8 : roster.some(v => v !== u && v.id === u.id) ? 3 : 0) + ((p.goal || mainTraits(p)).some(t => unitOf(u).traits.includes(t)) ? 4 : 0);
+  return power(u) + (CUR_V >= 4 && p.plan === 'reroll' && !p.rerollDone && (p.rerollTargets || []).includes(u.id) ? 30 : 0) + (CUR_V >= 4 && u.id === p.lateCarry ? 6 : 0) + (roster.filter(v => v.id === u.id && v.star === u.star).length >= 2 ? 8 : roster.some(v => v !== u && v.id === u.id) ? 3 : 0) + ((p.goal || mainTraits(p)).some(t => unitOf(u).traits.includes(t)) ? 4 : 0);
 }
 function trimBench(room, p, max){
   while(p.bench.filter(Boolean).length > max){
@@ -920,7 +970,8 @@ function trimBench(room, p, max){
   }
 }
 function carryScore(p, u){
-  if(CUR_V >= 3){ const raw = unitPower[unitId(u)]?.[u.star - 1] ?? 2; return raw * (u.uid === p.carryUid ? 1.35 : 1) + u.items.length * .4; }
+  // 리롤 주 캐리는 아이템을 몰아 받습니다(목표를 정한 뒤로, 리롤이 끝난 뒤에도).
+  if(CUR_V >= 3){ const raw = unitPower[unitId(u)]?.[u.star - 1] ?? 2; return raw * (u.uid === p.carryUid ? 1.35 : 1) * (p.plan === 'reroll' && p.rerollTargets?.[0] === u.id && u.star >= 2 ? 1.6 : 1) + u.items.length * .4; }
   return power(u) + u.items.length * 6 + ((p.goal || []).some(t => unitOf(u).traits.includes(t)) ? 3 : 0) + (u.uid === p.carryUid ? 8 : 0);
 }
 function carriers(p){
