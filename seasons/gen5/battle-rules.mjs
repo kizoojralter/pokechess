@@ -15,14 +15,14 @@ function setupUnit(u){
   const b=n=>traitOf(u,n);
   if(b('비행')){const n=b('비행');u.speed*=1+tier(n,.15,.25,.40,.55);u.moveRate=tier(n,.40,.80,1,1.2);u.flyAs=tier(n,.45,.65,.90,1.2);u.flyMove=tier(n,1,1.5,2,2.5)}
   // 단단한외곽: 방어·특방
-  if(b('단단한외곽')){const add=tier(b('단단한외곽'),10,25);u.def+=add;u.res+=add}
+  if(b('단단한외곽')){const add=tier(b('단단한외곽'),8,14,22);u.def+=add;u.res+=add}
   if(b('드래곤')&&u.items.length){
     const n=u.items.length,hp=1+n*tier(b('드래곤'),.06,.09,.14),cut=n*tier(b('드래곤'),.05,.08,.12);
     u.maxHp*=hp;u.hp*=hp;u.maxPp=Math.max(10,Math.round(u.maxPp*(1-cut)));u.pp=Math.min(u.pp,u.maxPp);
   }
   const stack=b('쌓아올리기')?Math.min(6,u.stackCount||0):0;
   if(stack){
-    const t=b('쌓아올리기'),hp=1+stack*tier(t,.025,.05),pow=1+stack*tier(t,.02,.04),arm=stack*tier(t,3,5);
+    const t=b('쌓아올리기'),hp=1+stack*tier(t,.025,.035,.05),pow=1+stack*tier(t,.02,.03,.04),arm=stack*tier(t,3,4,5);
     u.maxHp*=hp;u.hp*=hp;u.atk*=pow;u.ap*=pow;u.def+=arm;u.res+=arm;
   }
 }
@@ -180,7 +180,7 @@ function battle(api){
       case '크리만':hit(t,AD([180,270,405]));knock(u,t,2);stun(t,1);break;
       case '비조도':{const cut=t.pp*.4;t.pp-=cut;emit(u,'PP 감소',t,'pp',{amount:-cut});hit(t,AD([160,240,360])+cut*F([3,4,6]));break}
       case '타격귀':if(t.shield>0){t.shield=0;emit(u,'보호막 파괴',t,'status',{status:'shield',amount:0})}hit(t,AD([200,300,450]));debuff(t,.30,0,4);break;
-      case '염무왕':dash(u,t);hit(t,AD([200,300,450]));for(const e of around(foes,t,1))stun(e,[1,1.25,1.5][S],'airborne');break;
+      case '염무왕':dash(u,t);hit(t,AD([220,330,500]));for(const e of around(foes,t,1))stun(e,[1,1.25,1.5][S],'airborne');break;
       case '어지리더':{ // 유턴: 초록 미사일 → 대상이 사거리보다 가까우면 물러남 → 가장 가까운 아군 근접 공격력 증가
         const dmg=AD([180,270,405]);
         projectile(u,t,label,K,.25,()=>{if(t.hp>0)hit(t,dmg)});
@@ -193,7 +193,7 @@ function battle(api){
         if(mate){const f=v([20,25,35])/100;mate.attackBuff+=f;after(4,()=>{mate.attackBuff-=f});at(mate,'유턴 응원')}
         break}
       case '스완나':u.critUntil=time+4;u.speedBuff=[.20,.25,.35][S];u.buffEnd=time+4;break;
-      case '맘박쥐':{const dmg=AP([150,225,340]),extra=AP([30,45,70]);projectile(u,t,label,K,.3,()=>{if(t.hp<=0)return;stun(t,[1.5,1.75,2][S]);hit(t,dmg)});u.hypno={uid:t.uid,until:time+5.3,amount:extra};break}
+      case '맘박쥐':{const dmg=AP([165,250,370]),extra=AP([30,45,70]);projectile(u,t,label,K,.3,()=>{if(t.hp<=0)return;stun(t,[1.5,1.75,2][S]);hit(t,dmg)});u.hypno={uid:t.uid,until:time+5.3,amount:extra};break}
       case '전툴라':{const dmg=AP([260,390,585]);projectile(u,t,label,K,.3,()=>{if(t.hp<=0)return;hit(t,dmg);stun(t,1.5,'root')});break}
       case '드레디어':{
         const a=ax(u),b=ax(farPoint(u,t,8)),steps=6,dps=AP([115,170,250]);
@@ -208,7 +208,7 @@ function battle(api){
       case '탱탱겔':for(const e of around(foes,t,1)){hit(e,AP([140,210,320]));debuff(e,.20,0,4)}heal(u,u.maxHp*[.09,.11,.15][S],time,u,label);break;
       case '곤율거니':{
         const add=v([40,60,90]);u.armorBuff+=add;u.resBuff+=add;
-        after(2,()=>{u.armorBuff-=add;u.resBuff-=add;if(u.hp<=0)return;const e=realFoes(u).sort((a,b)=>distance(a,u)-distance(b,u))[0];if(!e)return;at(e,'보복');hit(e,AD([120,180,270])+(u.maxHp-u.hp)*[.25,.32,.45][S])});
+        after(2,()=>{u.armorBuff-=add;u.resBuff-=add;if(u.hp<=0)return;const e=realFoes(u).sort((a,b)=>distance(a,u)-distance(b,u))[0];if(!e)return;at(e,'보복');hit(e,AD([140,210,310])+(u.maxHp-u.hp)*[.25,.32,.45][S])});
         break}
       case '슈바르고':{
         u.busy=time+.6;
@@ -217,7 +217,7 @@ function battle(api){
       case '대검귀':hit(t,AD([180,270,405]));debuff(t,.40,0,5);dot(u,t,F([90,135,200])/10,10,'셸블레이드 출혈','physical');break;
       case '아케오스':{
         const near=foes.filter(e=>distance(e,u)<=2).sort((a,b)=>a.hp-b.hp)[0]??t;
-        dash(u,near);const per=AD([55,80,120]),pure=F([15,20,30]);
+        dash(u,near);const per=AD([60,90,130]),pure=F([15,20,30]);
         for(let i=0;i<4;i++)after(i*.15,()=>{
           if(u.hp<=0||near.hp<=0)return;
           at(near);hit(near,per);for(const e of around(realFoes(u),near,1))if(e!==near)hit(e,per*.4);
@@ -235,7 +235,7 @@ function battle(api){
         const rate=[.25,.35,.50][S];
         for(const a of [u,...alliesOf(u).filter(a=>a!==u&&a.y===u.y&&Math.abs(a.x-u.x)<=2)]){a.speedBuff=Math.max(a.buffEnd>time?a.speedBuff:0,rate);a.buffEnd=time+5}
         u.tailwind={until:time+5,amount:AP([50,75,110])};break}
-      case '샹델라':for(const e of around(foes,t,1))hit(e,AP([200,300,450])*(e===t?1.5:1));break;
+      case '샹델라':for(const e of around(foes,t,1))hit(e,AP([215,320,480])*(e===t?1.5:1));break;
       case '메더':for(const e of around(foes,u,2)){hit(e,AP([200,300,440]));stun(e,.75,'root')}break;
       // 3코
       case '버랜지나':{
@@ -246,7 +246,7 @@ function battle(api){
         u.ancientCast=true;
         for(const e of [...realFoes(u)].sort((a,b)=>distance(a,u)-distance(b,u)).slice(0,4)){projectile(u,e,label,K,.2,()=>{u.ancientCast=true;hit(e,AP([160,240,380]));u.ancientCast=false})}
         u.ancientCast=false;break}
-      case '암팰리스':u.hp*=.85;shieldUp(u,u.maxHp*[.30,.35,.45][S],0,label);u.shellRate=[.40,.50,.70][S];break;
+      case '암팰리스':u.hp*=.85;shieldUp(u,u.maxHp*[.27,.32,.40][S],0,label);u.shellRate=[.40,.50,.70][S];break;
       case '저리더프':u.wildUntil=time+[4,4,5][S];u.wildRate=[65,95,150][S]/100;break; // 와일드볼트: 일반 공격이 세 번 튕김(attackLanded)
       case '액스라이즈':{const side=sides(t,foes),mult=side.length?1:1.4,dmg=AD([250,375,600]);hit(t,dmg*mult);for(const e of side)hit(e,dmg*.5);break}
       case '제브라이카':{
@@ -269,11 +269,11 @@ function battle(api){
         });
         break}
       case '펜드라':{
-        const total=AP([120,180,280]);
+        const total=AP([110,165,260]);
         for(const e of around(foes,t,1)){
           const old=e.dots.find(d=>d.owner===u&&d.key==='베놈쇼크 중독'&&d.remaining>0);
           if(old){damage(u,e,old.amount*old.remaining,'magic',true,false,'베놈쇼크 폭발');old.remaining=0}
-          hit(e,AP([140,210,330]));
+          hit(e,AP([130,195,310]));
           e.dots=e.dots.filter(d=>d.remaining>0);dot(u,e,total/8,8,'베놈쇼크 중독','magic');
         }
         break}
@@ -317,7 +317,7 @@ function battle(api){
           for(const e of lineHits(u,aim,foesOf(u),len)){hit(e,AD([300,450,1350]));damage(u,e,e.maxHp*[.06,.08,.20][S],'true',true,false,'신비의칼 관통');if(swords)stun(e,1.5*swords)}
         });
         break}
-      case '삼삼드래':for(const e of shuffle(realFoes(u)).slice(0,3)){projectile(u,e,label,K,.25,()=>{hit(e,AD([200,300,900]));stun(e,[1.5,1.75,4][S])})}break;
+      case '삼삼드래':for(const e of shuffle(realFoes(u)).slice(0,3)){projectile(u,e,label,K,.25,()=>{hit(e,AD([185,280,850]));stun(e,[1.5,1.75,4][S])})}break;
       case '에몽가':{
         const near=[...foes].sort((a,b)=>distance(a,u)-distance(b,u))[0]??t,home=point(u);
         u.invuln=Math.max(u.invuln||0,time+.5);dash(u,near);hit(near,AP([350,525,1600]));
@@ -325,7 +325,7 @@ function battle(api){
         u.speedBuff=[.30,.40,1][S];u.buffEnd=time+4;break}
       case '불카모스':{
         const list=around(foes,u,3).sort((a,b)=>distance(a,u)-distance(b,u));
-        list.forEach((e,i)=>after(distance(e,u)*.12,()=>hit(e,AP([400,600,1800])*Math.max(.4,1-.12*i))));break}
+        list.forEach((e,i)=>after(distance(e,u)*.12,()=>hit(e,AP([380,570,1700])*Math.max(.4,1-.12*i))));break}
       case '심보러':{
         const add=v([15,20,50])/100;for(const a of alliesOf(u)){a.powerBuff+=add;after(6,()=>{a.powerBuff-=add})}
         const n=Math.min(9,alliesOf(u).length);projectile(u,t,label,K,.25,()=>hit(t,AP([165,240,700])*n));break}
@@ -431,8 +431,8 @@ function battle(api){
     // 추억
     const memory=traitOf(target,'추억');
     if(memory&&source&&source!==target&&source.side!==target.side&&source.hp>0&&!source.inert){
-      damage(target,source,target.maxHp*tier(memory,.25,.45),'true',true,false,'추억');
-      if(source.hp>0){source.wound=Math.max(source.wound,time+4);slowAS(source,.30,4);if(memory>=2)control(target,source,1.5,time,'stun')}
+      damage(target,source,target.maxHp*tier(memory,.25,.35,.45),'true',true,false,'추억');
+      if(source.hp>0){source.wound=Math.max(source.wound,time+4);slowAS(source,.30,4);if(memory>=3)control(target,source,1.5,time,'stun')}
     }
     // 늑골라 원시의힘 처치: 영구 방어·특방 +2(최대 +30)
     if(source?.id==='늑골라'&&source.ancientCast&&source.side!==target.side){
@@ -469,7 +469,20 @@ function battle(api){
       }
       for(const team of teams){curse(team);for(let s=8;s<40;s+=8)after(s,()=>curse(team))}
     },
-    preAct:u=>u.busy>time,
+    preAct(u,t){
+      if(u.busy>time)return true;
+      // 전기: 공격 대상을 바꿀 때(대상 사망 등) 항상 발동. 앞줄은 새 대상에게 돌진, 뒷줄은 번개. 같은 기물은 0.5초에 1번.
+      const volt=traitOf(u,'전기');
+      if(volt&&!u.inert){
+        if(u.voltTarget&&u.voltTarget!==t.uid&&(u.voltSwitch||0)<=time&&u.stun<=time){
+          u.voltSwitch=time+.5;
+          if(u.front&&u.root<=time&&distance(u,t)>1)dash(u,t);else emit(u,'·전기 전환',t,'cast',{move:'전기 전환'});
+          damage(u,t,tier(volt,60,130,250,400),'true',true,false,'전기 전환');
+        }
+        u.voltTarget=t.uid;
+      }
+      return false;
+    },
     tickUnit(u,enemies,allies){
       refreshDebuffs(u);
       if(u.tree){ // 거대나무줄기 회복
@@ -524,9 +537,9 @@ function battle(api){
       (t.taken??={})[kind]=(t.taken[kind]||0)+n;
       if(t.adShield>0&&kind===t.adKind){const a=Math.min(n,t.adShield);t.adShield-=a;n-=a}
       const shell=traitOf(t,'단단한외곽');
-      if(shell){
-        t.shellAcc=(t.shellAcc||0)+pre;const th=t.maxHp*.3;
-        while(t.shellAcc>=th){t.shellAcc-=th;const dmg=th*tier(shell,.15,.30);after(.1,()=>{if(t.hp<=0)return;emit(t,'·단단한외곽',t,'cast',{move:'단단한외곽'});for(const e of around(real(living(teams[1-t.side].units)),t,1))damage(t,e,dmg,'magic',true,false,'단단한외곽')})}
+      if(shell){ // 단단한외곽: 최대 체력 25%를 잃을 때마다 주위 1칸 적에게 물리 피해
+        t.shellAcc=(t.shellAcc||0)+n;const th=t.maxHp*.25;
+        while(t.shellAcc>=th){t.shellAcc-=th;const dmg=tier(shell,80,120,170);after(.1,()=>{if(t.hp<=0)return;emit(t,'·단단한외곽',t,'cast',{move:'단단한외곽'});for(const e of around(real(living(teams[1-t.side].units)),t,1))damage(t,e,dmg,'physical',true,false,'단단한외곽')})}
       }
       return {n,pre};
     },
@@ -535,7 +548,7 @@ function battle(api){
     attackHitEarly(u,t){
       for(const x of [u,t])if(x.fightRate&&!x.inert&&(x.fightNext||0)<=time&&x.fightStacks<20){x.fightStacks++;x.fightNext=time+.5;if(x.fightStacks%10===0)emit(x,'·투지',x,'cast',{move:'투지'})}
       const watch=traitOf(u,'눈여겨보기');
-      if(watch&&!u.marked&&!t.inert){u.marked=true;const f=tier(watch,.15,.30);debuff(t,f,f,99);emit(u,'·눈여겨보기',t,'cast',{move:'눈여겨보기'})}
+      if(watch&&!u.marked&&!t.inert){u.marked=true;const f=tier(watch,.15,.22,.30);debuff(t,f,f,99);emit(u,'·눈여겨보기',t,'cast',{move:'눈여겨보기'})}
     },
     attackHitLate(u,t){
       if(u.nextCrit){u.nextCrit=false;u.nextBonus=0}
@@ -583,7 +596,7 @@ function battle(api){
     },
     skillHit(u,t){
       const light=traitOf(u,'흔들리는빛');
-      if(light&&!t.inert&&t.hp>0)t.blind=Math.max(t.blind||0,time+tier(light,2.5,3.5));
+      if(light&&!t.inert&&t.hp>0)t.blind=Math.max(t.blind||0,time+tier(light,2.5,3,3.5));
     },
   };
 }

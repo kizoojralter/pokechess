@@ -1,5 +1,5 @@
 // 5세대 게임 규칙(전투 밖): 거대나무줄기(직접 배치하는 물체), 쌓아올리기·원시의힘 영구 중첩, 벌레 보상, 눈여겨보기 복사.
-// 플레이어별 저장 공간: p.seasonState = {stacks:{기물:중첩}, ancient:늑골라 방어, bug:점수, bugStep:받은 보상 수, notes:[...]}
+// 플레이어별 저장 공간: p.seasonState = {stacks:{기물:중첩}, ancient:늑골라 방어, bug:누적 점수(초기화 없음), bugStep:받은 보상 수, notes:[...]}
 
 const BOARD_W = 7;
 const axial = (i) => { const row = Math.floor(i / BOARD_W) + 4, x = i % BOARD_W; return {q:x - Math.floor(row / 2), r:row}; };
@@ -8,7 +8,13 @@ const level = (api, p, name) => { const n = api.getTraitCounts(p.board, p.traini
 const state = p => p.seasonState ??= {};
 const note = (p, text) => { const s = state(p); (s.notes ??= []).push(text); if(s.notes.length > 6) s.notes.shift(); };
 const TREE = {count:[0, 1, 1, 2, 3], hp:[0, 350, 550, 800, 1100]};
-const BUG = [[8, '골드 3'], [18, '재료'], [30, '재조합기 + 골드 4'], [45, '완성 아이템'], [65, '4코스트 2성']];
+// 벌레 보상 사다리(누적 점수, 초기화 없음). 롤체 골드 환산: 재료≈8 · 완성 아이템≈16 · 재조합기≈2 · 기물=원가(3성은 웃돈).
+// 뒤로 갈수록 점수당 가치가 커지고(0.5 → 1.5골드), 마지막은 5코스트 3성입니다.
+const BUG = [
+  [10, '골드 5'], [24, '재료'], [38, '재조합기 + 골드 7'], [60, '완성 아이템'], [82, '4코스트 2성 + 골드 3'],
+  [110, '재료 2 + 골드 6'], [140, '완성 아이템 + 4코스트 2성'], [175, '5코스트 2성 + 완성 아이템'],
+  [215, '완성 아이템 2 + 골드 10'], [260, '5코스트 3성'],
+];
 
 // 거대나무줄기는 필드의 기물(obj)로 놓입니다. 풀 단계에 맞춰 수를 맞추고, 새 줄기는 풀 포켓몬 곁 빈 칸에 세웁니다.
 // 플레이어는 전투 준비 때 줄기를 옮길 수 있습니다(대기석·판매·아이템 불가, 배치 한도 제외).
@@ -77,30 +83,43 @@ export function afterCombat(api){
     const dead = last.filter(u => u.side === side && u.hp <= 0 && byId.get(u.id)?.traits.includes('벌레')).length;
     s.bug = (s.bug || 0) + 1 + dead * [1, 2, 3, 4][bug - 1];
     s.bugStep ??= 0;
+    const bench = () => p.bench.indexOf(null);
+    // 기물 보상: 풀에 남은 것 중 무작위, 대기석이 없거나 풀이 모자라면 그 가치만큼 골드
+    const unit = (cost, star, gold) => {
+      const need = star === 3 ? 9 : star === 2 ? 3 : 1;
+      const options = units.filter(u => u.cost === cost && (room.pool[u.id] || 0) >= need), slot = bench();
+      if(options.length && slot >= 0){ const u = pick(options); room.pool[u.id] -= need; p.bench[slot] = {...piece(u.id), star}; return true; }
+      // 3성을 만들 만큼 풀이 남지 않았으면 2성 + 골드 30, 그것도 안 되면 전부 골드
+      if(star === 3 && slot >= 0 && unit(cost, 2, 0)){ p.gold += 30; return true; }
+      p.gold += gold; return false;
+    };
+    const item = n => { for(let i = 0; i < n; i++) p.items.push(pick(recipes).name); };
+    const comp = n => { for(let i = 0; i < n; i++) p.items.push(pick(components)); };
+    const give = [
+      () => { p.gold += 5; },
+      () => comp(1),
+      () => { p.items.push('재조합기'); p.gold += 7; },
+      () => item(1),
+      () => { unit(4, 2, 12); p.gold += 3; },
+      () => { comp(2); p.gold += 6; },
+      () => { item(1); unit(4, 2, 12); },
+      () => { unit(5, 2, 15); item(1); },
+      () => { item(2); p.gold += 10; },
+      () => unit(5, 3, 60),
+    ];
     while(s.bugStep < BUG.length && s.bug >= BUG[s.bugStep][0]){
       const step = s.bugStep++;
-      if(step === 0) p.gold += 3;
-      else if(step === 1) p.items.push(pick(components));
-      else if(step === 2){ p.items.push('재조합기'); p.gold += 4; }
-      else if(step === 3) p.items.push(pick(recipes).name);
-      else {
-        const options = units.filter(u => u.cost === 4 && (room.pool[u.id] || 0) >= 3);
-        const slot = p.bench.indexOf(null);
-        if(options.length && slot >= 0){ const u = pick(options); room.pool[u.id] -= 3; p.bench[slot] = {...piece(u.id), star:2}; }
-        else p.gold += 12;
-        s.bug = 0; s.bugStep = 0;
-      }
+      give[step]();
       note(p, '벌레 보상: ' + BUG[step][1]);
-      if(step === 4) break;
     }
   }
   // 눈여겨보기: 상대 기물 하나를 복사(공유 풀에서, 상대는 그대로)
   const watch = level(api, p, '눈여겨보기');
   if(watch && foe){
-    const maxCost = watch >= 2 ? 3 : 2;
+    const maxCost = watch >= 2 ? 3 : 2; // 1단계 2코스트까지 · 2단계 3코스트까지 · 3단계 3코스트까지 + 20% 확률 2성
     const seen = [...foe.board, ...foe.bench].filter(u => u && !u.obj).map(u => byId.get(u.id)).filter(u => u && !u.form && u.cost <= maxCost && (room.pool[u.id] || 0) > 0);
     if(seen.length){
-      const u = pick(seen), two = watch >= 2 && Math.random() < .2 && room.pool[u.id] >= 3;
+      const u = pick(seen), two = watch >= 3 && Math.random() < .2 && room.pool[u.id] >= 3;
       const slot = p.bench.indexOf(null);
       if(slot >= 0){ room.pool[u.id] -= two ? 3 : 1; p.bench[slot] = {...piece(u.id), star:two ? 2 : 1}; note(p, '눈여겨보기: ' + u.id + (two ? ' ★★' : '') + ' 복사'); }
       else { p.gold += u.cost * (two ? 3 : 1); note(p, '눈여겨보기: 대기석이 가득 차 ' + u.cost * (two ? 3 : 1) + '골드'); }
@@ -111,7 +130,7 @@ export function afterCombat(api){
 // 시너지 설명창에 보이는 현재 상태(벌레 점수, 쌓아올리기 중첩, 최근 복사·보상)
 export function traitStatus(name, p){
   const s = p?.seasonState || {};
-  if(name === '벌레'){ const next = BUG[s.bugStep || 0]; return '보상 점수 ' + (s.bug || 0) + '점' + (next ? ' · 다음 ' + next[0] + '점: ' + next[1] : ''); }
+  if(name === '벌레'){ const next = BUG[s.bugStep || 0]; return '보상 점수 ' + (s.bug || 0) + '점' + (next ? ' · 다음 ' + next[0] + '점: ' + next[1] : ' · 모든 보상을 받았습니다'); }
   if(name === '쌓아올리기'){ const list = Object.entries(s.stacks || {}).filter(([, n]) => n > 0); return list.length ? '중첩 · ' + list.map(([id, n]) => id + ' ' + n).join(', ') : '아직 쌓인 중첩이 없습니다.'; }
   if(name === '눈여겨보기'){ const last = (s.notes || []).filter(t => t.startsWith('눈여겨보기')).at(-1); return last || ''; }
   if(name === '물' && s.ancient) return '늑골라 원시의힘 · 방어·특방 +' + s.ancient;
